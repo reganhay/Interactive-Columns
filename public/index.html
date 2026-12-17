@@ -57,6 +57,8 @@
       .code-row { grid-template-columns: minmax(0, 1fr) auto; }
       #code-out { font-size: 1rem; letter-spacing: .04em; padding: 8px 4px; }
       #submit-note { font-size: .78rem; margin-top: 6px; }
+      .tip .tl { display: none; }
+      .tip { padding: 6px 10px; margin-top: 6px; }
     }
 
     .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--muted); margin-bottom: 12px; }
@@ -170,6 +172,8 @@
     .add:disabled { color: var(--muted); cursor: not-allowed; }
     .alt { background: var(--higher-soft); border-radius: 8px; padding: 8px 10px; margin: 8px 0; font-size: .9rem;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+    .tip { margin: 10px 0 0; background: var(--card); border: 1px solid var(--line); }
+    .tip small { display: block; color: var(--muted); margin-top: 2px; }
     #alts details { font-size: .9rem; color: var(--muted); }
     #ad-search { width: 100%; margin-top: 4px; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
     .grp { font-size: .8rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 8px 0 0; }
@@ -1019,7 +1023,7 @@ const Finder = (() => {
       ? `<details><summary>More options (${alts.length - 1})</summary>${alts.slice(1).map((a, i) => alt(a, i + 1)).join("")}</details>` : "") : "";
     alternatives = alts;
   }
-  let alternatives = [];
+  let alternatives = [], better = null, undo = null;
 
   /** Swap: move the course(s) gained above the first course lost, then refit. */
   function swap(a) {
@@ -1212,6 +1216,18 @@ const Finder = (() => {
       }
       if (state.mode === "subjects") body += `<p>Add more courses to your list, or tap a column marked Choose… in your timetable.</p>`;
     }
+    // Same courses in other columns with fewer study periods: offer to move them (never a level change).
+    better = hard.length ? null : Finder.rearrange(year, state.sel);
+    if (better) {
+      const moves = Object.entries(better.selection).map(([c, i]) => [courseName(c, i), c, placedIn(courseName(c, i))])
+        .filter(([, to, from]) => to !== from).map(([n, to]) => `${n} → ${to}`);
+      const more = better.free.length, g = better.gaps.length;
+      body += `<div class="alt tip"><span><b>Room for ${more > 1 ? "more courses" : "another course"}?</b>
+        <span class="tl">Move your courses to get ${g ? `${g} study periods` : "no study periods"} and ${more > 1 ? `${more} free columns` : "a free column"}.</span>
+        <small class="tl">${esc(and(moves))}.</small></span><button type="button" class="btn" id="rearrange">Rearrange</button></div>`;
+    } else if (undo && undo.to === selKey()) {
+      body += `<p class="small">Your courses were moved. <button type="button" class="link" id="undo">Undo</button></p>`;
+    }
     const pct = Math.round((filled / choosable) * 100);
     const meter = result.valid ? "" : `<div class="meter" aria-hidden="true"><div style="--w:${pct}%"></div></div>`;
     $("panel").className = `card status ${cls}`;
@@ -1347,6 +1363,13 @@ const Finder = (() => {
   $("pk-close").addEventListener("click", () => $("picker").close());
   $("picker").addEventListener("click", e => { if (e.target === $("picker")) $("picker").close(); });
   $("copy-code").addEventListener("click", copyCode);
+  $("status").addEventListener("click", e => {
+    if (e.target.id === "rearrange" && better) { undo = { from: state.sel }; state.sel = { ...better.selection }; undo.to = selKey(); }
+    else if (e.target.id === "undo" && undo) { state.sel = undo.from; undo = null; }
+    else return;
+    if (state.mode === "subjects") state.applied = selKey();
+    render();
+  });
   $("submit-form").addEventListener("click", () => {
     const url = esc(DATA.form.url);
     $("submit-msg").innerHTML = `The form should open in a new tab. If it didn't, copy your code and <a href="${url}" target="_blank" rel="noopener">open the form here</a>.`;

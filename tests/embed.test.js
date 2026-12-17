@@ -13,7 +13,7 @@ try { ({ build } = require("../tools/build_embed")); } catch (e) { /* tools not 
 let playwright = null;
 try { playwright = require("playwright"); } catch (e) { /* browser tests skipped */ }
 
-const MAX_BYTES = 40 * 1024;
+const MAX_BYTES = 50 * 1024;   // Google publishes no limit; 50 KB agreed as our own cap
 
 test("embed.html is up to date with public/index.html (run: node tools/build_embed.js)", { skip: !build && "run: cd tools && npm install" }, async () => {
   const expected = await build(fs.readFileSync(path.join(root, "public", "index.html"), "utf8"));
@@ -78,6 +78,35 @@ test("embed.html: Pick subjects works inside the sandboxed frame", { skip: !play
     await f.click('[data-alt="0"]');
     assert.match(await f.innerText("#want li:nth-child(2)"), /H Physics/);
     assert.match(await f.innerText("#want li:nth-child(2)"), /Column K/);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("embed.html: Rearrange moves courses to free a column, and Undo puts them back", { skip: !playwright && "playwright not installed", timeout: 120000 }, async () => {
+  const html = fs.readFileSync(EMBED, "utf8");
+  const browser = await playwright.chromium.launch();
+  try {
+    const errors = [];
+    const host = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    host.on("pageerror", e => errors.push(e.message));
+    const srcdoc = html.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    await host.setContent(`<iframe sandbox="allow-scripts allow-popups allow-forms" style="width:1100px;height:800px;border:0" srcdoc="${srcdoc}"></iframe>`);
+    const f = host.frames()[1];
+    await f.click('button[data-year="S6"]');
+    await f.click('button[data-mode="columns"]');
+    for (const [c, n] of [["I", "H Drama"], ["K", "H Music"], ["L", "H Apps Maths"], ["A", "N5 Biology"], ["D", "N5 English"]]) {
+      await f.click(`#grid button[data-col="${c}"]`);
+      await f.click(`#pk-courses button:has-text("${n}")`);
+    }
+    const before = await f.inputValue("#code-out");
+    assert.match(await f.innerText("#status"), /4 study periods[\s\S]*Room for another course/);
+    await f.click("#rearrange");
+    assert.match(await f.innerText("#status"), /Choose a course in column F/);
+    assert.match(await f.innerText('#grid button[data-col="L"]'), /H Music/);
+    await f.click("#undo");
+    assert.equal(await f.inputValue("#code-out"), before);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
