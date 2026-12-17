@@ -148,6 +148,20 @@
       text-align: center; padding: 10px 6px; border: 2px solid var(--higher); border-radius: 8px; background: var(--higher-soft); color: var(--ink); }
     #copy-msg { color: var(--good); font-weight: 600; margin: 4px 0; }
     #copy-msg:empty { display: none; }
+    /* Staff page (?admin) */
+    .admin { border: 2px solid var(--study); }
+    .admin h3 { font-size: .98rem; margin: 18px 0 6px; }
+    .admin textarea, .admin pre { width: 100%; font: .78rem/1.4 ui-monospace, Consolas, monospace; background: var(--bg);
+      border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .admin textarea { height: 140px; white-space: pre; overflow-wrap: normal; }
+    .admin table { border-collapse: collapse; width: 100%; font-size: .85rem; margin: 4px 0; }
+    .admin th, .admin td { text-align: left; border-bottom: 1px solid var(--line); padding: 4px 6px; vertical-align: top; }
+    .admin .f { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; gap: 4px 8px; align-items: start; margin: 6px 0; }
+    .admin .f b { font-family: ui-monospace, Consolas, monospace; padding-top: 6px; }
+    .admin .f p { margin: 6px 0 0; font-size: .85rem; grid-column: 2 / 4; }
+    .admin .f pre { grid-column: 2; margin: 0; }
+    .admin input[type=text] { font: 600 1rem ui-monospace, Consolas, monospace; padding: 8px; border: 1px solid var(--line); border-radius: 8px; width: min(100%, 260px); }
+    .admin .ok { color: var(--good); font-weight: 600; } .admin .err { color: var(--bad); font-weight: 600; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
 </head>
@@ -163,6 +177,8 @@
         <div class="years" id="years" role="group" aria-labelledby="year-h"></div>
       </div>
     </header>
+
+    <section class="card admin" id="admin" hidden aria-labelledby="admin-h"></section>
 
     <div id="builder" hidden>
       <div class="builder">
@@ -696,6 +712,79 @@ const Code = (() => {
 })();
 /* CODE:END */
 
+/* SHEET:START — Google Sheet setup: lookup table export, formulas and test codes.
+   Shown on the staff page (add ?admin to the address). Formulas use only built-in
+   functions (no Apps Script). Tested by tests/sheet.test.js; docs/sheet-setup.md
+   repeats the formulas and must match. */
+const Sheet = (() => {
+  const RESPONSES = "'Form responses 1'";   // tab the form writes to: A Timestamp, B Email, C Code, D Other info
+  const ALPHA = Code.ALPHABET;
+
+  /** Rows for the Lookup tab. Key = version + column + code character, e.g. "AH4". */
+  function lookupRows() {
+    const rows = [];
+    DATA.columns.forEach(col => col.courses.forEach((c, i) => {
+      const ch = ALPHA[i + 1];
+      rows.push([DATA.version + col.id + ch, DATA.version, col.id, ch, c.name, col.level]);
+    }));
+    return rows;
+  }
+  const LOOKUP_HEADER = ["Key", "Version", "Column", "Code", "Course", "Level"];
+  const lookupTSV = (withHeader = true) =>
+    (withHeader ? [LOOKUP_HEADER, ...lookupRows()] : lookupRows()).map(r => r.join("\t")).join("\n");
+
+  const colIds = DATA.columns.map(c => c.id);   // code order: H I J K L A B C D E F G
+
+  // The check character, exactly as Code.checkChar computes it.
+  const CHECK = `ARRAYFORMULA(LET(chars, "${ALPHA}", pos, SEQUENCE(14), prod, (2 - MOD(pos, 2)) * (FIND(MID(code, pos, 1), chars) - 1), MID(chars, MOD(36 - MOD(SUM(INT(prod / 36) + MOD(prod, 36)), 36), 36) + 1, 1)))`;
+
+  const CHOICES_HEADERS = ["Timestamp", "Email address", "Code as submitted", "Other information", "Code", "Check", "Year", ...colIds, "Times submitted"];
+
+  /** Formulas per tab: [cell, what it does, formula]. */
+  const FORMULAS = {
+    Choices: [
+      ["A2", "Latest submission per pupil (newest first, one row per email)",
+        `=IFERROR(SORTN(SORT(FILTER(${RESPONSES}!A2:D, ${RESPONSES}!B2:B <> ""), 1, FALSE), 9^9, 2, 2, TRUE), "")`],
+      ["E2", "Tidied code (capitals, no spaces or dashes)",
+        `=ARRAYFORMULA(IF(C2:C = "", "", UPPER(REGEXREPLACE(TO_TEXT(C2:C), "[\\s-]", ""))))`],
+      ["F2", "Check: OK, or why the code can't be read",
+        `=MAP(E2:E, LAMBDA(code, IF(code = "", "", IF(NOT(REGEXMATCH(code, "^[0-9A-Z]{15}$")), "Not a valid code", IF(${CHECK} <> RIGHT(code, 1), "Typing mistake", IF(COUNTIF(Lookup!B2:B, LEFT(code, 1)) = 0, "Unknown version", "OK"))))))`],
+      ["G2", "Year group being chosen for",
+        `=ARRAYFORMULA(IF(F2:F = "OK", "S" & MID(E2:E, 2, 1), ""))`],
+      ["H2", `Course in each column (fills H to S; headers must be ${colIds.join(" ")})`,
+        `=ARRAYFORMULA(IF(F2:F <> "OK", "", IFERROR(VLOOKUP(LEFT(E2:E, 1) & H1:S1 & MID(E2:E, SEQUENCE(1, ${colIds.length}, 3), 1), Lookup!A:E, 5, FALSE), "")))`],
+      ["T2", "How many times the pupil submitted",
+        `=MAP(B2:B, LAMBDA(email, IF(email = "", "", COUNTIF(${RESPONSES}!B2:B, email))))`],
+    ],
+    Numbers: [
+      ["A2", "Every column and course (fills A and B)",
+        `=UNIQUE(FILTER(CHOOSECOLS(Lookup!A2:F, 3, 5), Lookup!A2:A <> ""))`],
+      ["C2", "Pupils choosing each course",
+        `=MAP($A2:$A, $B2:$B, LAMBDA(col, name, IF(col = "", "", COUNTIF(INDEX(Choices!$H2:$S, 0, MATCH(col, Choices!$H$1:$S$1, 0)), name))))`],
+      ["D2", "…of those, choosing for the year in row 1 (copy to E2 and F2)",
+        `=MAP($A2:$A, $B2:$B, LAMBDA(col, name, IF(col = "", "", COUNTIFS(INDEX(Choices!$H2:$S, 0, MATCH(col, Choices!$H$1:$S$1, 0)), name, Choices!$G2:$G, D$1))))`],
+    ],
+  };
+  const NUMBERS_HEADERS = ["Column", "Course", "Total", "S4", "S5", "S6"];
+
+  /** A few valid codes and what they should decode to, for checking the Sheet. */
+  function testCodes() {
+    const pick = (col, name) => DATA.columns.find(c => c.id === col).courses.findIndex(c => c.name === name) + 1;
+    const samples = [
+      ["S5", { H: "H English", C: "N5 Physics", J: "H Art", K: "H History", L: "H Maths" }],
+      ["S4", { A: "N5 History", B: "N5 French", C: "N5 Physics", D: "N5 Geography", E: "N5 Chemistry", F: "N5 Biology", G: "N5 English" }],
+      ["S6", { A: "AH Chemistry", I: "H Maths", D: "AH Geography", E: "AH Modern Studies", F: "AH Music", G: "AH English" }],
+    ];
+    return samples.map(([year, names]) => {
+      const sel = Object.fromEntries(Object.entries(names).map(([c, n]) => [c, pick(c, n)]));
+      return { year, code: Code.encode(year, sel), names, selection: sel };
+    });
+  }
+
+  return { lookupRows, lookupTSV, LOOKUP_HEADER, CHOICES_HEADERS, NUMBERS_HEADERS, FORMULAS, testCodes };
+})();
+/* SHEET:END */
+
 /* APP:START — page behaviour. Uses DATA and Rules above. */
 (() => {
   const YEAR_GROUPS = [
@@ -893,15 +982,74 @@ const Code = (() => {
       : "Paste this code into the subject choice form. If you change your choices, use your new code.";
   }
 
+  /** Copy text to the clipboard; falls back to selecting `selectEl` (an input/textarea) if the clipboard is blocked. */
+  async function copyText(text, selectEl) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* clipboard blocked, e.g. inside an embed */ }
+    try {
+      let el = selectEl;
+      if (!el) { el = document.createElement("textarea"); el.value = text; document.body.appendChild(el); }
+      el.focus(); el.select();
+      const ok = document.execCommand("copy");
+      if (!selectEl) el.remove();
+      return ok;
+    } catch (e) { return false; }
+  }
+
   async function copyCode() {
-    const box = $("code-out");
-    let ok = false;
-    try { await navigator.clipboard.writeText(box.value); ok = true; } catch (e) { /* clipboard blocked, e.g. inside an embed */ }
-    if (!ok) {
-      box.focus(); box.select();
-      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
-    }
+    const ok = await copyText($("code-out").value, $("code-out"));
     $("copy-msg").textContent = ok ? "Copied!" : "Select the code and copy it (Ctrl+C or long-press).";
+  }
+
+  // ---------- staff page (?admin) ----------
+  function renderAdmin() {
+    const formulaRows = (tab) => Sheet.FORMULAS[tab].map(([cell, what, f], i) =>
+      `<div class="f"><b>${cell}</b><pre data-copy-src="${tab}-${i}">${esc(f)}</pre>
+        <button type="button" class="btn" data-copy="${tab}-${i}">Copy</button><p class="muted">${esc(what)}</p></div>`).join("");
+    const headerRow = list => `<pre data-copy-src="h-${list.length}">${esc(list.join("\t"))}</pre>
+        <button type="button" class="btn" data-copy="h-${list.length}">Copy headers</button>`;
+    const tests = Sheet.testCodes().map(t => `<tr><td><code>${t.code}</code></td><td>${t.year}</td>
+        <td>${Object.entries(t.names).map(([c, n]) => `${c}: ${esc(n)}`).join("<br>")}</td></tr>`).join("");
+
+    $("admin").innerHTML = `
+      <h2 id="admin-h">Staff tools</h2>
+      <p class="muted">Only shown when the address ends in <code>?admin</code>. Full steps are in <code>docs/sheet-setup.md</code> in the GitHub repo.</p>
+
+      <h3>1. Lookup tab: course list version ${esc(DATA.version)} (${Sheet.lookupRows().length} courses)</h3>
+      <p class="small">Click in cell A1 of the <b>Lookup</b> tab and paste. When the course list changes to a new version, paste the new rows (without the header) <b>below</b> the old ones, so older codes still decode.</p>
+      <textarea id="lookup-tsv" readonly>${esc(Sheet.lookupTSV())}</textarea>
+      <button type="button" class="btn" data-copy="lookup">Copy with header</button>
+      <button type="button" class="btn" data-copy="lookup-rows">Copy rows only</button>
+
+      <h3>2. Choices tab</h3>
+      <p class="small">Paste the headers into A1 (they fill A1 to T1), then paste each formula into its cell.</p>
+      ${headerRow(Sheet.CHOICES_HEADERS)}
+      ${formulaRows("Choices")}
+
+      <h3>3. Numbers tab (optional, for class sizes)</h3>
+      <p class="small">Paste the headers into A1, then each formula into its cell. Copy D2 into E2 and F2.</p>
+      ${headerRow(Sheet.NUMBERS_HEADERS)}
+      ${formulaRows("Numbers")}
+
+      <h3>4. Test codes</h3>
+      <p class="small">Submit these through the form (or paste them into a test copy of the responses tab). The Choices tab should show exactly these courses.</p>
+      <table><thead><tr><th>Code</th><th>Year</th><th>Should decode to</th></tr></thead><tbody>${tests}</tbody></table>
+
+      <h3>5. Check a code</h3>
+      <input type="text" id="check-in" placeholder="Paste a code" autocomplete="off" spellcheck="false" aria-label="Code to check">
+      <div id="check-out" aria-live="polite"></div>
+      <p class="small" id="admin-msg" aria-live="polite"></p>`;
+    $("admin").hidden = false;
+  }
+
+  function checkCode(text) {
+    if (!text.trim()) return "";
+    const r = Code.decode(text);
+    if (!r.ok) return `<p class="err">${esc(r.error)}</p>`;
+    const result = Rules.evaluate(r.year, r.selection);
+    const rows = DATA.columns.filter(c => r.selection[c.id])
+      .map(c => `<tr><td>${c.id}</td><td>${esc(courseName(c.id, r.selection[c.id]))}</td></tr>`).join("");
+    return `<p class="ok">Valid code: choosing for ${r.year}${result.valid ? "" : ", <span class='err'>but the timetable breaks the rules: " + esc(result.problems.map(p => p.message).join(" ")) + "</span>"}</p>
+      <table><tbody>${rows}</tbody></table>`;
   }
 
   // ---------- course picker ----------
@@ -964,12 +1112,26 @@ const Code = (() => {
   $("pk-close").addEventListener("click", () => $("picker").close());
   $("picker").addEventListener("click", e => { if (e.target === $("picker")) $("picker").close(); });
   $("copy-code").addEventListener("click", copyCode);
+  $("admin").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-copy]");
+    if (!b) return;
+    const key = b.dataset.copy;
+    const text = key === "lookup" ? Sheet.lookupTSV(true)
+      : key === "lookup-rows" ? Sheet.lookupTSV(false)
+      : $("admin").querySelector(`[data-copy-src="${key}"]`).textContent;
+    const ok = await copyText(text);
+    $("admin-msg").textContent = "";
+    b.textContent = ok ? "Copied!" : "Copy failed: select and copy";
+    setTimeout(() => { b.textContent = key.startsWith("h-") ? "Copy headers" : key === "lookup" ? "Copy with header" : key === "lookup-rows" ? "Copy rows only" : "Copy"; }, 1500);
+  });
+  $("admin").addEventListener("input", e => { if (e.target.id === "check-in") $("check-out").innerHTML = checkCode(e.target.value); });
   $("submit-form").addEventListener("click", () => {
     const url = esc(DATA.form.url);
     $("submit-msg").innerHTML = `The form should open in a new tab. If it didn't, copy your code and <a href="${url}" target="_blank" rel="noopener">open the form here</a>.`;
   });
   $("code-out").addEventListener("focus", e => e.target.select());
 
+  if (new URLSearchParams(location.search).has("admin")) renderAdmin();
   restore();
   if (state.year) pruneForYear();
   render();

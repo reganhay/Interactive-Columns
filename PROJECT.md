@@ -215,7 +215,13 @@ script keeps these when it regenerates the data. To switch to a different
 form, get its pre-filled link (⋮ → Get pre-filled link) and update both
 values.
 
-**Sheet** (formulas only, no Apps Script)
+**Sheet (step 6):** full instructions are in `docs/sheet-setup.md`. The
+formulas, lookup table and test codes are also on the staff page at
+`https://timetable.reganhay.com/?admin`, with Copy buttons. The form's
+columns are A Timestamp, B Email address, C Submit your code here, and D Other
+information (Optional).
+
+**Sheet design** (formulas only, no Apps Script)
 - `Form responses 1`: filled by the form.
 - `Lookup`: pasted from the admin export.
 - `Choices`: one row per pupil. A single `ARRAYFORMULA`/`MAP` per column turns
