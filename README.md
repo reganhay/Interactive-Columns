@@ -4,18 +4,18 @@ Live site: https://timetable.reganhay.com
 
 ## Deployment
 
-The site is hosted on **Cloudflare Pages** and deploys automatically from GitHub.
+The site is a **Cloudflare Worker** (static assets only) connected to this GitHub repo.
 
 - Everything in `public/` is served as the website (no build step).
+- `wrangler.jsonc` tells Cloudflare where the files are.
 - Each push to `main` updates the live site.
-- Each push to any other branch gets its own preview URL.
 
-### Cloudflare Pages settings
+### Cloudflare settings
 
-| Setting                | Value      |
-| ---------------------- | ---------- |
-| Production branch      | `main`     |
-| Framework preset       | None       |
-| Build command          | *(empty)*  |
-| Build output directory | `public`   |
-| Custom domain          | `timetable.reganhay.com` |
+| Setting           | Value                    |
+| ----------------- | ------------------------ |
+| Worker name       | `timetable`              |
+| Production branch | `main`                   |
+| Build command     | *(empty)*                |
+| Deploy command    | `npx wrangler deploy`    |
+| Custom domain     | `timetable.reganhay.com` |
