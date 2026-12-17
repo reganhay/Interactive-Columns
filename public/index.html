@@ -264,6 +264,158 @@ const DATA = {
   }
 };
 /* DATA:END */
+
+/* RULES:START — timetable rules. Pure functions (no page code), tested by tests/rules.test.js.
+   A "selection" maps column id → 1-based course index in DATA, e.g. { H: 4, C: 12 }. */
+const Rules = (() => {
+  const TOTAL_PERIODS = 32;
+
+  // What each target year can choose. maxGaps = free (study) periods allowed.
+  // S4 has maxGaps 0, which means every column A–G must be filled.
+  const YEARS = {
+    S4: { levels: ["N5"],           seniorCourses: false, core: "S4",     maxGaps: 0 },
+    S5: { levels: ["Higher", "N5"], seniorCourses: true,  core: "senior", maxGaps: 4 },
+    S6: { levels: ["Higher", "N5"], seniorCourses: true,  core: "senior", maxGaps: 4 },
+  };
+
+  const LEVEL_PREFIX = /^(?:AH|FA|H|N\d(?:\/\d)?|L\d(?:\/\d)?|Level \d(?:\/\d)?)\s+/i;
+
+  const range = ([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const column = id => DATA.columns.find(c => c.id === id);
+  const overlaps = (a, b) => a.periods[0] <= b.periods[1] && b.periods[0] <= a.periods[1];
+
+  /** Subject identity for the duplicate rule: "H English" and "N5 English" are both "english". */
+  function subjectOf(name) {
+    if (DATA.subjectOverrides[name]) return DATA.subjectOverrides[name].toLowerCase();
+    return name.replace(LEVEL_PREFIX, "").replace(/\s*\(.*?\)\s*/g, " ").trim().toLowerCase();
+  }
+
+  /** "7, 8, 9, 29, 30" → "7–9, 29–30" */
+  function formatPeriods(list) {
+    const out = [];
+    [...list].sort((a, b) => a - b).forEach(p => {
+      const last = out[out.length - 1];
+      if (last && p === last[1] + 1) last[1] = p; else out.push([p, p]);
+    });
+    return out.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)).join(", ");
+  }
+
+  /** Columns this year group can choose from. */
+  function columnsFor(year) {
+    return DATA.columns.filter(c => YEARS[year].levels.includes(c.level));
+  }
+
+  /** Courses in a column this year group can choose, keeping their code index. */
+  function coursesFor(year, colId) {
+    const col = column(colId);
+    return col.courses
+      .map((c, i) => ({ index: i + 1, name: c.name, subject: subjectOf(c.name), seniorOnly: !!c.seniorOnly }))
+      .filter(c => YEARS[year].seniorCourses || !c.seniorOnly);
+  }
+
+  function corePeriods(year) {
+    return DATA.core[YEARS[year].core];
+  }
+
+  /** Selected entries that exist and are allowed for this year, plus errors for the rest. */
+  function resolve(year, selection) {
+    const chosen = [], errors = [];
+    for (const [colId, index] of Object.entries(selection)) {
+      if (!index) continue;
+      const col = column(colId);
+      const course = col && coursesFor(year, colId).find(c => c.index === index);
+      if (!col || !YEARS[year].levels.includes(col.level) || !course) {
+        errors.push({ type: "unavailable", columns: [colId], message: `Column ${colId}: that choice isn't available for ${year}.` });
+      } else {
+        chosen.push({ col, course });
+      }
+    }
+    return { chosen, errors };
+  }
+
+  /**
+   * Check a selection. Returns:
+   *   slots       array of 32 entries {period, kind: "core"|"course"|"gap"|"clash", ...}
+   *   gaps        free period numbers
+   *   problems    [{type, columns, message}]  (anything that makes it invalid)
+   *   valid       true when it can be submitted
+   */
+  function evaluate(year, selection) {
+    const cfg = YEARS[year];
+    const { chosen, errors } = resolve(year, selection);
+    const problems = [...errors];
+
+    const slots = range([1, TOTAL_PERIODS]).map(period => ({ period, kind: "gap", entries: [] }));
+    corePeriods(year).forEach(({ period, name }) => Object.assign(slots[period - 1], { kind: "core", name }));
+    chosen.forEach(({ col, course }) => range(col.periods).forEach(p => {
+      const s = slots[p - 1];
+      s.entries.push({ column: col.id, name: course.name });
+      s.kind = s.kind === "core" || s.entries.length > 1 ? "clash" : "course";
+    }));
+
+    // Clashes: selected columns sharing periods (including core periods).
+    chosen.forEach(({ col: a }, i) => chosen.slice(i + 1).forEach(({ col: b }) => {
+      if (overlaps(a, b)) problems.push({ type: "clash", columns: [a.id, b.id],
+        message: `Columns ${a.id} and ${b.id} are on at the same time (periods ${formatPeriods(range(a.periods).filter(p => p >= b.periods[0] && p <= b.periods[1]))}).` });
+    }));
+    chosen.forEach(({ col }) => {
+      const hit = corePeriods(year).filter(c => c.period >= col.periods[0] && c.period <= col.periods[1]);
+      if (hit.length) problems.push({ type: "clash", columns: [col.id],
+        message: `Column ${col.id} clashes with core ${hit[0].name} (periods ${formatPeriods(hit.map(c => c.period))}).` });
+    });
+
+    // Duplicates: the same subject at any level.
+    const bySubject = {};
+    chosen.forEach(({ col, course }) => (bySubject[course.subject] ||= []).push({ col, course }));
+    Object.values(bySubject).filter(list => list.length > 1).forEach(list => problems.push({
+      type: "duplicate", columns: list.map(x => x.col.id),
+      message: `You can only take ${list[0].course.name.replace(LEVEL_PREFIX, "")} once (columns ${list.map(x => x.col.id).join(" and ")}).` }));
+
+    // Gaps: uncovered periods that aren't core.
+    const gaps = slots.filter(s => s.kind === "gap").map(s => s.period);
+    if (gaps.length > cfg.maxGaps) problems.push({ type: "gaps", columns: [],
+      message: cfg.maxGaps === 0
+        ? `Choose a course in every column (periods ${formatPeriods(gaps)} are empty).`
+        : `You have ${gaps.length} free periods (${formatPeriods(gaps)}); the most allowed is ${cfg.maxGaps}.` });
+
+    return { year, slots, gaps, maxGaps: cfg.maxGaps, problems, valid: problems.length === 0 && chosen.length > 0 };
+  }
+
+  /**
+   * What the UI can offer next, for each column this year can use:
+   *   clashesWith  selected columns that overlap it (it is blocked while any are chosen)
+   *   courses      [{index, name, disabled, reason}] — a course is disabled if its subject is chosen elsewhere
+   * Plus unavoidableGaps: periods that can no longer be filled by any open column.
+   */
+  function options(year, selection) {
+    const selected = id => !!selection[id];
+    const cols = columnsFor(year);
+    const chosenSubjects = {};
+    cols.filter(c => selected(c.id)).forEach(c => {
+      const course = coursesFor(year, c.id).find(x => x.index === selection[c.id]);
+      if (course) chosenSubjects[course.subject] = c.id;
+    });
+
+    const columns = cols.map(col => {
+      const clashesWith = cols.filter(o => o.id !== col.id && selected(o.id) && overlaps(col, o)).map(o => o.id);
+      const courses = coursesFor(year, col.id).map(c => {
+        const takenIn = chosenSubjects[c.subject];
+        const dup = takenIn && takenIn !== col.id;
+        return { ...c, disabled: !!dup, reason: dup ? `Already chosen in column ${takenIn}` : "" };
+      });
+      return { id: col.id, level: col.level, periods: col.periods, selected: selection[col.id] || 0, clashesWith, courses };
+    });
+
+    // A period is still fillable if some unselected, unblocked column covers it.
+    const { gaps, maxGaps } = evaluate(year, selection);
+    const open = columns.filter(c => !c.selected && c.clashesWith.length === 0);
+    const unavoidableGaps = gaps.filter(p => !open.some(c => p >= c.periods[0] && p <= c.periods[1]));
+    return { columns, unavoidableGaps, stuck: unavoidableGaps.length > maxGaps };
+  }
+
+  return { YEARS, TOTAL_PERIODS, subjectOf, formatPeriods, columnsFor, coursesFor, corePeriods, evaluate, options };
+})();
+/* RULES:END */
   </script>
 </body>
 </html>

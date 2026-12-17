@@ -216,6 +216,16 @@ We'll build one step at a time, and you review after each step.
 
 ---
 
+### Running the tests
+
+```
+node --test 'tests/*.test.js'
+```
+
+The tests load the `DATA` and `RULES` blocks straight from
+`public/index.html`, so they check the exact code that ships. Run them after
+editing the course data or the rules.
+
 ## 8. Open questions
 
 - **Q1:** Which differently named courses count as the same subject (see §3,
