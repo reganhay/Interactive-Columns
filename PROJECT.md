@@ -93,6 +93,14 @@ The resulting clashes are:
      "English".
    - A per-course `subject` field in the data can override this where names
      differ (see §5).
+   - **For now**, related but differently named courses count as different
+     subjects, so a pupil may take both of each pair:
+     - Maths / Apps Maths
+     - Biology / Human Biology
+     - Business / Business w. IT / FA Business
+
+     Extra duplicate rules will be added via `subjectOverrides` once the
+     school confirms them.
 6. **Non-subjects are selectable** and work like any other course. These
    include COLLEGE, School of Rugby and Sports Coaching.
 7. **Row-6 courses** (N5 Metalwork, AH Chemistry, etc.) fit into the N5 column
@@ -104,8 +112,9 @@ once the timetable is valid.
 
 ### S4 rules (pupils currently in S3)
 
-See open question Q1. The working assumption is one course in each of A–G,
-which covers periods 1–28 with no gaps, plus core periods 29–32.
+Pupils must choose **one course in every column A–G**, which covers periods
+1–28 with no gaps. Core takes periods 29–32. They can't take Highers or row-6
+(S5/6-only) courses.
 
 ---
 
@@ -209,14 +218,7 @@ We'll build one step at a time, and you review after each step.
 
 ## 8. Open questions
 
-- **Q1:** Rules for pupils choosing S4. Must they fill all seven columns A–G
-  with no gaps, or does the 4-period gap allowance apply? S4 pupils can't take
-  Highers or row-6 courses (assumed).
-- **Q2:** Duplicate-subject matching. Removing the level prefix treats these
-  pairs as **different** subjects, so a pupil could take both:
-  - Maths / Apps Maths
-  - Biology / Human Biology
-  - Business / Business w. IT / FA Business
-
-  Is that right, or should any of these count as the same subject?
-- **Q3:** The Google Form link is needed at step 5.
+- **Q1:** Which differently named courses count as the same subject (see §3,
+  rule 5)? Currently all are allowed together. This is waiting on school
+  confirmation.
+- **Q2:** The Google Form link is needed at step 5.

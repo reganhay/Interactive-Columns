@@ -14,5 +14,256 @@
     <h1>Timetable</h1>
     <p>Coming soon.</p>
   </main>
+  <script>
+/* DATA:START — edit course data here, or regenerate with tools/xlsx_to_data.py.
+   Course order sets the choice code: add new courses at the END of a column,
+   and change "version" (A→B…) if you reorder or remove any. */
+const DATA = {
+  "version": "A",
+  "core": {
+    "senior": [
+      { "period": 31, "name": "SE" },
+      { "period": 32, "name": "S5/6 meet" }
+    ],
+    "S4": [
+      { "period": 29, "name": "PE" },
+      { "period": 30, "name": "PE" },
+      { "period": 31, "name": "SE" },
+      { "period": 32, "name": "RMPS" }
+    ]
+  },
+  "columns": [
+    {
+      "id": "H",
+      "level": "Higher",
+      "periods": [1, 6],
+      "courses": [
+        { "name": "L6 Sports Coaching" },
+        { "name": "H HFT (Bi-level?)" },
+        { "name": "H Geography" },
+        { "name": "H English" },
+        { "name": "H French" },
+        { "name": "H Apps Maths" },
+        { "name": "H Chemistry" },
+        { "name": "H Biology" },
+        { "name": "H Business" }
+      ]
+    },
+    {
+      "id": "I",
+      "level": "Higher",
+      "periods": [7, 12],
+      "courses": [
+        { "name": "H Drama" },
+        { "name": "H PE" },
+        { "name": "H Geography" },
+        { "name": "H English" },
+        { "name": "H Maths" },
+        { "name": "H Human Biology" },
+        { "name": "H Computing" },
+        { "name": "H D&M" },
+        { "name": "H Politics" }
+      ]
+    },
+    {
+      "id": "J",
+      "level": "Higher",
+      "periods": [13, 18],
+      "courses": [
+        { "name": "H Environmental Science" },
+        { "name": "H Art" },
+        { "name": "H RMPS" },
+        { "name": "H English" },
+        { "name": "H Apps Maths" },
+        { "name": "H Biology" },
+        { "name": "H Admin" },
+        { "name": "H Graphics" }
+      ]
+    },
+    {
+      "id": "K",
+      "level": "Higher",
+      "periods": [19, 24],
+      "courses": [
+        { "name": "FA Accountancy" },
+        { "name": "FA Business" },
+        { "name": "H Music" },
+        { "name": "H PE" },
+        { "name": "H History" },
+        { "name": "H English" },
+        { "name": "H Physics" },
+        { "name": "H Business" }
+      ]
+    },
+    {
+      "id": "L",
+      "level": "Higher",
+      "periods": [25, 30],
+      "courses": [
+        { "name": "H Music" },
+        { "name": "H History" },
+        { "name": "H Modern Studies" },
+        { "name": "L6 English" },
+        { "name": "H Apps Maths" },
+        { "name": "H Maths" },
+        { "name": "H Human Biology" }
+      ]
+    },
+    {
+      "id": "A",
+      "level": "N5",
+      "periods": [1, 4],
+      "courses": [
+        { "name": "Level 4/5 Photography" },
+        { "name": "N4 D&M" },
+        { "name": "L5 Sports Coaching" },
+        { "name": "N5 Admin" },
+        { "name": "N5 HFT" },
+        { "name": "N5 History" },
+        { "name": "N5 Biology" },
+        { "name": "N5 Computing" },
+        { "name": "N5 Apps Maths" },
+        { "name": "N5 English" },
+        { "name": "N5 Practical Cookery" },
+        { "name": "N5 Dance" },
+        { "name": "N5 Metalwork", "seniorOnly": true },
+        { "name": "AH Chemistry", "seniorOnly": true }
+      ]
+    },
+    {
+      "id": "B",
+      "level": "N5",
+      "periods": [5, 8],
+      "courses": [
+        { "name": "N4 Practical Cookery" },
+        { "name": "N5 Practical Electronics" },
+        { "name": "N4 Social Subjects" },
+        { "name": "N5 Practical Woodwork" },
+        { "name": "L5 Costume Design" },
+        { "name": "N5 RMPS" },
+        { "name": "N5 Biology" },
+        { "name": "N5 Business" },
+        { "name": "N5 French" },
+        { "name": "N5 Chemistry" },
+        { "name": "N5 Maths" },
+        { "name": "N5 Apps Maths" },
+        { "name": "N5 English" },
+        { "name": "AH History", "seniorOnly": true }
+      ]
+    },
+    {
+      "id": "C",
+      "level": "N5",
+      "periods": [9, 12],
+      "courses": [
+        { "name": "COLLEGE" },
+        { "name": "N4 English (w. L5 Lit)" },
+        { "name": "N4 Practical Cookery" },
+        { "name": "N5 PE" },
+        { "name": "N5 Practical Woodwork" },
+        { "name": "N5 History" },
+        { "name": "N5 RMPS" },
+        { "name": "N5 Physics" },
+        { "name": "N5 Biology" },
+        { "name": "N5 Maths" },
+        { "name": "N5 Apps Maths" },
+        { "name": "N5 English" },
+        { "name": "N5 Art" },
+        { "name": "AH Computing (Bi-level)", "seniorOnly": true },
+        { "name": "AH Maths", "seniorOnly": true }
+      ]
+    },
+    {
+      "id": "D",
+      "level": "N5",
+      "periods": [13, 16],
+      "courses": [
+        { "name": "N3/4 Apps" },
+        { "name": "School of Rugby" },
+        { "name": "Level 4/5 Creative Thinking" },
+        { "name": "N5 Music" },
+        { "name": "L5 Business w. IT" },
+        { "name": "N5 D&M" },
+        { "name": "N5 History" },
+        { "name": "N5 Modern Studies" },
+        { "name": "N5 Geography" },
+        { "name": "N5 Environmental Science" },
+        { "name": "N5 Computing" },
+        { "name": "N5 English" },
+        { "name": "AH Graphics (Bi-level)", "seniorOnly": true },
+        { "name": "AH Geography", "seniorOnly": true }
+      ]
+    },
+    {
+      "id": "E",
+      "level": "N5",
+      "periods": [17, 20],
+      "courses": [
+        { "name": "N4 Practical Woodwork" },
+        { "name": "Level 5 Personal Finance" },
+        { "name": "N5 PE" },
+        { "name": "N5 Admin" },
+        { "name": "N5 D&M" },
+        { "name": "N5 History" },
+        { "name": "N5 Biology" },
+        { "name": "N5 Maths" },
+        { "name": "N5 Chemistry" },
+        { "name": "N5 English" },
+        { "name": "N5 Art" },
+        { "name": "N5 Practical Cookery" },
+        { "name": "N5 Practical Cake Craft", "seniorOnly": true },
+        { "name": "AH Modern Studies", "seniorOnly": true }
+      ]
+    },
+    {
+      "id": "F",
+      "level": "N5",
+      "periods": [21, 24],
+      "courses": [
+        { "name": "N4/5 Travel and Tourism" },
+        { "name": "Level 5 Personal Finance" },
+        { "name": "N2 Creative Arts" },
+        { "name": "N5 PE" },
+        { "name": "N5 Practical Woodwork" },
+        { "name": "N5 Art" },
+        { "name": "N5 Modern Studies" },
+        { "name": "N5 Physics" },
+        { "name": "N5 Biology" },
+        { "name": "N5 Graphics" },
+        { "name": "N5 Maths" },
+        { "name": "N5 English" },
+        { "name": "N5 Practical Cookery" },
+        { "name": "AH Music", "seniorOnly": true }
+      ]
+    },
+    {
+      "id": "G",
+      "level": "N5",
+      "periods": [25, 28],
+      "courses": [
+        { "name": "N4 English (w. L5 Lit)" },
+        { "name": "L5 Games Development" },
+        { "name": "L4/5 Sci Tech" },
+        { "name": "N5 Music" },
+        { "name": "N5 Admin" },
+        { "name": "N5 Drama" },
+        { "name": "N5 Geography" },
+        { "name": "N5 Business" },
+        { "name": "N5 Graphics" },
+        { "name": "L5 Units Apps Maths" },
+        { "name": "N5 Apps Maths" },
+        { "name": "N5 English" },
+        { "name": "AH English", "seniorOnly": true }
+      ]
+    }
+  ],
+  "subjectOverrides": {},
+  "form": {
+    "url": "",
+    "codeEntryId": ""
+  }
+};
+/* DATA:END */
+  </script>
 </body>
 </html>
