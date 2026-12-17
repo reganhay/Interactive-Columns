@@ -77,11 +77,17 @@ The resulting clashes are:
 1. **Coverage:** each pupil chooses Highers and/or N5-structure courses so that
    periods 1–30 are covered, apart from the gaps allowed in rule 2. Periods
    31–32 are core and always covered.
-2. **Gaps (study periods):** no more than **4 uncovered periods** in total.
+2. **Gaps (study periods):** no more than **4 uncovered periods** in total,
+   and **only gaps that no course can fill**. Every empty column that doesn't
+   clash with a chosen column must be filled. In practice, study periods only
+   appear where a Higher and an N5 column part-overlap.
    - Example: H (1–6) + C (9–12) leaves periods 7–8 empty, a 2-period gap.
+     That's allowed because B and I both clash with something chosen.
    - Example: G (25–28) without L leaves periods 29–30 empty, a 2-period gap.
-   - Leaving a whole N5 column empty is a 4-period gap, which is allowed only
-     if there are no other gaps.
+   - **Not allowed:** H + I + D + E + L with F empty. F is still free, so it
+     must be filled rather than taken as 4 study periods.
+   - Result: S5/S6 have 28 valid column patterns. 4 have no study periods,
+     12 have 2, and 12 have 4 (always two separate 2-period gaps).
 3. **No clashes:** columns whose periods overlap can't both be chosen. The UI
    greys them out rather than showing an error.
 4. **One course per column.**

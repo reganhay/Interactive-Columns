@@ -495,6 +495,8 @@ const Rules = (() => {
    *   slots       array of 32 entries {period, kind: "core"|"course"|"gap"|"clash", ...}
    *   gaps        free period numbers
    *   problems    [{type, columns, message}]  (anything that makes it invalid)
+   *               types: "unavailable" | "clash" | "duplicate" are errors;
+   *               "gaps" | "unfilled" just mean the timetable isn't finished yet
    *   valid       true when it can be submitted
    */
   function evaluate(year, selection) {
@@ -534,6 +536,15 @@ const Rules = (() => {
       message: cfg.maxGaps === 0
         ? `Choose a course in every column (periods ${formatPeriods(gaps)} are empty).`
         : `You have ${gaps.length} free periods (${formatPeriods(gaps)}); the most allowed is ${cfg.maxGaps}.` });
+
+    // Unfilled: an empty column that nothing chosen clashes with, and that still has a course
+    // with a new subject, must be filled — study periods are only for gaps that can't be filled.
+    const chosenSubjects = new Set(chosen.map(x => x.course.subject));
+    const unfilled = columnsFor(year).filter(col =>
+      !chosen.some(x => x.col.id === col.id || overlaps(x.col, col)) &&
+      coursesFor(year, col.id).some(c => !chosenSubjects.has(c.subject)));
+    if (unfilled.length) problems.push({ type: "unfilled", columns: unfilled.map(c => c.id),
+      message: `Choose a course in column ${unfilled.map(c => c.id).join(", ")} — ${unfilled.length > 1 ? "they're" : "it's"} still free.` });
 
     return { year, slots, gaps, maxGaps: cfg.maxGaps, problems, valid: problems.length === 0 && chosen.length > 0 };
   }
@@ -650,7 +661,7 @@ const Rules = (() => {
     const studyPeriods = result.valid ? result.gaps : opts.unavoidableGaps;
 
     $("tt-help").textContent = senior
-      ? "Tap a column to choose a course. Highers are in blue and National 5 courses in green. You can leave up to 4 periods as study periods. SE and the S5/6 meeting are already in your timetable."
+      ? "Tap a column to choose a course. Highers are in blue and National 5 courses in green. Fill every column you can. Where Higher and National 5 columns overlap you may be left with a few study periods (up to 4). SE and the S5/6 meeting are already in your timetable."
       : "Tap each column A–G to choose a course. You need a course in every column. PE, SE and RMPS are already in your timetable.";
 
     $("legend").innerHTML = [
@@ -715,7 +726,7 @@ const Rules = (() => {
     const el = $("status");
     let cls = "", title, body = "";
 
-    const hard = result.problems.filter(p => p.type !== "gaps");
+    const hard = result.problems.filter(p => p.type !== "gaps" && p.type !== "unfilled");
     if (hard.length) {
       cls = "bad"; title = "Something needs fixing";
       body = `<ul>${hard.map(p => `<li>${esc(p.message)}</li>`).join("")}</ul>`;
@@ -723,8 +734,6 @@ const Rules = (() => {
       cls = "good"; title = "Your timetable works!";
       if (result.gaps.length) {
         body = `<p>It includes ${result.gaps.length} study periods (periods ${Rules.formatPeriods(result.gaps)}).</p>`;
-        const fillers = opts.columns.filter(c => !c.selected && !c.clashesWith.length && result.gaps.some(g => g >= c.periods[0] && g <= c.periods[1]));
-        if (fillers.length) body += `<p class="muted">You could still add column ${fillers.map(c => c.id).join(" or ")} instead of having study periods.</p>`;
       }
     } else if (opts.stuck) {
       cls = "bad"; title = "These choices can't make a full week";
@@ -738,6 +747,11 @@ const Rules = (() => {
       body = year === "S4"
         ? `<p>${Object.keys(state.sel).length} of 7 columns chosen.</p>`
         : `<p>${filled} of ${choosable} periods filled.${opts.unavoidableGaps.length ? ` Periods ${Rules.formatPeriods(opts.unavoidableGaps)} will be study periods.` : ""}</p>`;
+      const unfilled = result.problems.find(p => p.type === "unfilled");
+      if (unfilled && !result.problems.some(p => p.type === "gaps")) {
+        title = "Nearly there";
+        body += `<p>${esc(unfilled.message)} Study periods are only for gaps no course can fill.</p>`;
+      }
     }
     const pct = Math.round((filled / choosable) * 100);
     el.className = `card status ${cls}`;

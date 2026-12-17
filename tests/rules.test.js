@@ -86,6 +86,28 @@ test("S5: more than 4 free periods is invalid", () => {
   assert.match(r.problems[0].message, /6 free periods \(7–8, 19–20, 29–30\)/);
 });
 
+test("S5: a free column that could be filled is not allowed (screenshot case)", () => {
+  // H + I + D + E + L leaves F (21–24) open: only 4 free periods, but F must be filled.
+  const r = Rules.evaluate("S5", pick({ H: "H HFT (Bi-level?)", I: "H PE", D: "N5 D&M", E: "N5 History", L: "H Music" }));
+  assert.deepEqual(r.gaps, [21, 22, 23, 24]);
+  assert.deepEqual(types(r), ["unfilled"]);
+  assert.deepEqual(r.problems[0].columns, ["F"]);
+  assert.equal(r.valid, false);
+  const fixed = Rules.evaluate("S5", pick({ H: "H HFT (Bi-level?)", I: "H PE", D: "N5 D&M", E: "N5 History", L: "H Music", F: "N5 Art" }));
+  assert.equal(fixed.valid, true, JSON.stringify(fixed.problems));
+});
+
+test("S5: leaving a whole open column as study is not allowed", () => {
+  const r = Rules.evaluate("S5", pick({ J: "H Art", K: "H History", L: "H Maths", A: "N5 Admin", B: "N5 French" }));
+  assert.deepEqual(r.gaps, [9, 10, 11, 12]);
+  assert.deepEqual(r.problems.map(p => [p.type, p.columns]), [["unfilled", ["C"]]]);
+});
+
+test("S4: an empty column is reported as unfilled", () => {
+  const r = Rules.evaluate("S4", pick({ A: "N5 History", B: "N5 French", C: "N5 Physics" }));
+  assert.deepEqual(r.problems.find(p => p.type === "unfilled").columns, ["D", "E", "F", "G"]);
+});
+
 test("S5: Higher H clashes with N5 A and B", () => {
   for (const [col, name] of [["A", "N5 History"], ["B", "N5 French"]]) {
     const r = Rules.evaluate("S5", pick({ H: "H English", [col]: name }));
@@ -147,8 +169,8 @@ test("S4: all seven columns is valid, with S4 core", () => {
 test("S4: six columns is invalid (must fill all seven)", () => {
   const r = Rules.evaluate("S4", pick({
     A: "N5 History", B: "N5 French", C: "N5 Physics", D: "N5 Geography", E: "N5 Chemistry", F: "N5 Maths" }));
-  assert.deepEqual(types(r), ["gaps"]);
-  assert.match(r.problems[0].message, /every column/);
+  assert.deepEqual(types(r), ["gaps", "unfilled"]);
+  assert.match(r.problems.find(p => p.type === "gaps").message, /every column/);
 });
 
 test("S4: Highers and S5/6-only courses are rejected", () => {
