@@ -1,12 +1,12 @@
-// Loads the DATA and RULES blocks from public/index.html so tests run the exact code that ships.
+// Loads the DATA, RULES and CODE blocks from public/index.html so tests run the exact code that ships.
 const fs = require("fs");
 const path = require("path");
 
 function load(extraData = {}) {
   const html = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
-  const block = html.match(/\/\* DATA:START[\s\S]*?\/\* RULES:END \*\//);
-  if (!block) throw new Error("DATA/RULES blocks not found in index.html");
-  const run = new Function("extraData", `${block[0]}\nObject.assign(DATA, extraData);\nreturn { DATA, Rules };`);
+  const block = html.match(/\/\* DATA:START[\s\S]*?\/\* CODE:END \*\//);
+  if (!block) throw new Error("DATA/RULES/CODE blocks not found in index.html");
+  const run = new Function("extraData", `${block[0]}\nObject.assign(DATA, extraData);\nreturn { DATA, Rules, Code };`);
   return run(extraData);
 }
 

@@ -120,6 +120,11 @@
     .badge { display: inline-block; font-size: .7rem; font-weight: 600; background: var(--study-soft); color: var(--study); border-radius: 4px; padding: 0 5px; margin-left: 4px; }
     .btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 8px 14px; }
     .btn.danger { color: var(--bad); }
+    .small { font-size: .85rem; margin-top: 8px; }
+    .code-row { display: grid; gap: 8px; margin-top: 4px; }
+    #code-out { width: 100%; min-width: 0; font: 700 1.15rem/1 ui-monospace, "SFMono-Regular", Consolas, monospace; letter-spacing: .08em;
+      text-align: center; padding: 10px 6px; border: 2px solid var(--higher); border-radius: 8px; background: var(--higher-soft); color: var(--ink); }
+    #copy-msg { color: var(--good); font-weight: 600; min-height: 1.2em; margin: 6px 0 0; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
 </head>
@@ -151,7 +156,16 @@
           <section class="card" aria-labelledby="code-h">
             <h2 id="code-h">3. Get your code</h2>
             <button class="primary" id="get-code" disabled>Get my code</button>
-            <p class="muted" id="code-note" style="margin-top:8px;font-size:.85rem"></p>
+            <div id="code-box" hidden>
+              <label for="code-out" class="muted small">Your choice code</label>
+              <div class="code-row">
+                <input id="code-out" readonly spellcheck="false" autocomplete="off">
+                <button type="button" class="btn" id="copy-code">Copy</button>
+              </div>
+              <p class="small" id="copy-msg" aria-live="polite"></p>
+              <p class="muted small" id="submit-note">Paste this code into the subject choice form. If you change your choices, your code changes too, so always use the latest one.</p>
+            </div>
+            <p class="muted small" id="code-note"></p>
           </section>
         </aside>
       </div>
@@ -585,6 +599,69 @@ const Rules = (() => {
 })();
 /* RULES:END */
 
+/* CODE:START — choice code. Pure functions, tested by tests/code.test.js.
+   15 characters from 0-9A-Z:
+     1      data version (DATA.version, A–Z)
+     2      year being chosen for (4, 5 or 6)
+     3–14   one slot per column in DATA.columns order (H I J K L A B C D E F G):
+            0 = nothing chosen, otherwise the course's 1-based index (1–9, then A–Z)
+     15     check character (Luhn mod 36), so typing mistakes are caught.
+   The Google Sheet decodes this with formulas (MID + lookup), so keep positions fixed. */
+const Code = (() => {
+  const ALPHABET = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+  const N = ALPHABET.length;
+  const LENGTH = 3 + DATA.columns.length;
+  const val = ch => ALPHABET.indexOf(ch);
+
+  /** Luhn mod 36 over the first 14 characters. From the right, factors are 2, 1, 2, 1…
+      For a 14-character payload that means even positions (1-based) ×2, odd ×1. */
+  function checkChar(payload) {
+    let sum = 0;
+    for (let i = 0; i < payload.length; i++) {
+      const factor = (payload.length - i) % 2 === 1 ? 2 : 1;   // rightmost payload char gets 2
+      const p = factor * val(payload[i]);
+      sum += Math.floor(p / N) + (p % N);
+    }
+    return ALPHABET[(N - (sum % N)) % N];
+  }
+
+  /** selection { colId: index } + target year ("S4"…) → 15-character code */
+  function encode(year, selection) {
+    const slots = DATA.columns.map(c => {
+      const i = selection[c.id] || 0;
+      if (i < 0 || i >= N) throw new Error(`Course index ${i} in column ${c.id} can't be encoded`);
+      return ALPHABET[i];
+    }).join("");
+    const payload = DATA.version + year.slice(1) + slots;
+    return payload + checkChar(payload);
+  }
+
+  /** Tidy what someone typed: uppercase, drop spaces and dashes. */
+  const normalise = text => String(text).toUpperCase().replace(/[\s-]/g, "");
+
+  /** code → { ok: true, version, year, selection } or { ok: false, error } */
+  function decode(text) {
+    const code = normalise(text);
+    if (code.length !== LENGTH) return { ok: false, error: `A code has ${LENGTH} characters; this one has ${code.length}.` };
+    if (![...code].every(ch => val(ch) >= 0)) return { ok: false, error: "A code only uses the letters A–Z and digits 0–9." };
+    if (checkChar(code.slice(0, -1)) !== code.slice(-1)) return { ok: false, error: "This code has a typing mistake (the check character doesn't match)." };
+    const version = code[0], year = "S" + code[1];
+    if (version !== DATA.version) return { ok: false, error: `This code is for course list version ${version}; this page has version ${DATA.version}.` };
+    if (!Rules.YEARS[year]) return { ok: false, error: `Unknown year group in code (${year}).` };
+    const selection = {};
+    for (const [i, col] of DATA.columns.entries()) {
+      const index = val(code[2 + i]);
+      if (!index) continue;
+      if (index > col.courses.length) return { ok: false, error: `Column ${col.id} has no course number ${index}.` };
+      selection[col.id] = index;
+    }
+    return { ok: true, version, year, selection };
+  }
+
+  return { ALPHABET, LENGTH, checkChar, encode, decode, normalise };
+})();
+/* CODE:END */
+
 /* APP:START — page behaviour. Uses DATA and Rules above. */
 (() => {
   const YEAR_GROUPS = [
@@ -599,7 +676,7 @@ const Rules = (() => {
   const levelName = level => (level === "Higher" ? "Higher" : "National 5");
   const span = ([a, b]) => `periods ${a}–${b}`;
 
-  const state = { year: null, sel: {} };
+  const state = { year: null, sel: {}, showCode: false };
 
   // ---------- saving progress in this browser (best effort) ----------
   function save() {
@@ -714,8 +791,7 @@ const Rules = (() => {
 
     renderStatus(result, opts);
     renderChoices(result);
-    $("get-code").disabled = !result.valid;
-    $("code-note").textContent = result.valid ? "" : "This unlocks when your timetable is complete.";
+    renderCode(result);
     save();
   }
 
@@ -767,6 +843,28 @@ const Rules = (() => {
       html += `<li><span class="tag study">S</span><span class="name">Study<small>periods ${Rules.formatPeriods(result.gaps)}</small></span></li>`;
     }
     $("choices").innerHTML = html || `<li class="muted">Nothing chosen yet.</li>`;
+  }
+
+  // ---------- choice code ----------
+  function renderCode(result) {
+    const show = result.valid && state.showCode;
+    $("get-code").hidden = show;
+    $("get-code").disabled = !result.valid;
+    $("code-box").hidden = !show;
+    $("code-note").textContent = result.valid ? "" : "This unlocks when your timetable is complete.";
+    const code = show ? Code.encode(state.year, state.sel) : "";
+    if ($("code-out").value !== code) { $("code-out").value = code; $("copy-msg").textContent = ""; }
+  }
+
+  async function copyCode() {
+    const box = $("code-out");
+    let ok = false;
+    try { await navigator.clipboard.writeText(box.value); ok = true; } catch (e) { /* clipboard blocked, e.g. inside an embed */ }
+    if (!ok) {
+      box.focus(); box.select();
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    }
+    $("copy-msg").textContent = ok ? "Copied!" : "Select the code and copy it (Ctrl+C or long-press).";
   }
 
   // ---------- course picker ----------
@@ -828,7 +926,9 @@ const Rules = (() => {
   $("pk-clear").addEventListener("click", () => { delete state.sel[picking]; $("picker").close(); render(); });
   $("pk-close").addEventListener("click", () => $("picker").close());
   $("picker").addEventListener("click", e => { if (e.target === $("picker")) $("picker").close(); });
-  $("get-code").addEventListener("click", () => { $("code-note").textContent = "Your code will appear here (coming in step 4)."; });
+  $("get-code").addEventListener("click", () => { state.showCode = true; render(); $("code-out").focus(); $("code-out").select(); });
+  $("copy-code").addEventListener("click", copyCode);
+  $("code-out").addEventListener("focus", e => e.target.select());
 
   restore();
   if (state.year) pruneForYear();

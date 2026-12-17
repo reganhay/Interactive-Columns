@@ -143,9 +143,20 @@ The code only has to be decoded reliably; it doesn't need to be readable.
 - **Fixed positions:** each column always sits at the same character position,
   so the Sheet decodes it with `MID()` and a lookup. No splitting or parsing is
   needed.
-- **Check character:** a weighted sum mod 36 of the other characters. It
-  catches typing mistakes if a pupil types the code by hand, and the Sheet
-  flags codes that fail the check.
+- **Check character:** Luhn mod 36 over the first 14 characters.
+  - Take each character's value (`0`–`9` = 0–9, `A`–`Z` = 10–35).
+  - Multiply positions 2, 4, 6 … 14 by 2 and positions 1, 3, 5 … 13 by 1.
+  - Add up `INT(p/36) + MOD(p,36)` for each product `p`.
+  - The check value is `MOD(36 - MOD(sum,36), 36)`.
+
+  This caught every single mistyped character and every swap of neighbouring
+  characters in testing. The Sheet flags codes that fail the check.
+- **Example:** `A5402560080000E` is version A, choosing for S5. The slots read
+  H=4 (H English), J=2 (H Art), K=5 (H History), L=6 (H Maths) and C=8
+  (N5 Physics); the other columns are 0. `E` is the check character.
+- **On the page:** "Get my code" appears once the timetable is valid. It shows
+  the code with a Copy button, which falls back to selecting the text if an
+  embed blocks the clipboard. The code updates live if choices change.
 - **Data version:** if the column lists are edited after codes have been
   issued, the version letter changes. The Sheet keeps one lookup table per
   version, so older codes still decode correctly.
