@@ -20,12 +20,20 @@ const OPTIONS = {
   removeScriptTypeAttributes: true,
   removeStyleLinkTypeAttributes: true,
   useShortDoctype: true,
-  minifyCSS: true,
-  minifyJS: { compress: { passes: 2 }, mangle: true, format: { comments: false } },
+  removeAttributeQuotes: true,
+  collapseBooleanAttributes: true,
+  minifyCSS: { level: 2 },
+  minifyJS: { compress: { passes: 3 }, mangle: { toplevel: true }, toplevel: true, format: { comments: false } },
 };
 
+/** Courses with only a name become plain strings: { "name": "H Maths" } → "H Maths". Rules turns them back. */
+function compactData(html) {
+  return html.replace(/\/\* DATA:START[\s\S]*?\/\* DATA:END \*\//, block =>
+    block.replace(/\{ "name": ("(?:[^"\\]|\\.)*") \}/g, "$1"));
+}
+
 async function build(html) {
-  return (await minify(html, OPTIONS)).trim() + "\n";
+  return (await minify(compactData(html), OPTIONS)).trim() + "\n";
 }
 
 async function main() {

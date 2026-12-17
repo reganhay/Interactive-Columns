@@ -41,6 +41,7 @@ test("embed.html works inside a Google Sites-style sandboxed frame", { skip: !pl
     await host.setContent(`<iframe sandbox="allow-scripts allow-popups allow-forms" style="width:1100px;height:800px;border:0" srcdoc="${srcdoc}"></iframe>`);
     const f = host.frames()[1];
     await f.click('button[data-year="S5"]');
+    await f.click('button[data-mode="columns"]');
     for (const [c, n] of [["H", "H HFT (Bi-level?)"], ["I", "H PE"], ["D", "N5 D&M"], ["E", "N5 History"], ["F", "Level 5 Personal Finance"], ["L", "H Music"]]) {
       await f.click(`button[data-col="${c}"]`);
       await f.click(`#pk-courses button:has-text("${n}")`);
@@ -49,6 +50,34 @@ test("embed.html works inside a Google Sites-style sandboxed frame", { skip: !pl
     assert.equal(await f.inputValue("#code-out"), "A5220010006620P");   // the real test submission
     const [popup] = await Promise.all([host.waitForEvent("popup"), f.click("#submit-form")]);
     assert.equal(new URL(popup.url()).searchParams.get("entry.2111634487"), "A5220010006620P");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("embed.html: Pick subjects works inside the sandboxed frame", { skip: !playwright && "playwright not installed", timeout: 120000 }, async () => {
+  const html = fs.readFileSync(EMBED, "utf8");
+  const browser = await playwright.chromium.launch();
+  try {
+    const errors = [];
+    const host = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage();
+    host.on("pageerror", e => errors.push(e.message));
+    const srcdoc = html.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    await host.setContent(`<iframe sandbox="allow-scripts allow-popups allow-forms" style="width:1100px;height:800px;border:0" srcdoc="${srcdoc}"></iframe>`);
+    const f = host.frames()[1];
+    await f.click('button[data-year="S5"]');
+    assert.equal(await f.getAttribute('button[data-mode="subjects"]', "aria-pressed"), "true");
+    for (const n of ["H Chemistry", "FA Business", "H Physics"]) {
+      await f.click('[data-add="want"]');
+      await f.fill("#ad-search", n);
+      await f.click(`#ad-list button[data-name="${n}"]`);
+    }
+    // H Physics and FA Business are both only in column K.
+    assert.match(await f.innerText("#want li:nth-child(3)"), /Only in column K, which FA Business needs/);
+    await f.click('[data-alt="0"]');
+    assert.match(await f.innerText("#want li:nth-child(2)"), /H Physics/);
+    assert.match(await f.innerText("#want li:nth-child(2)"), /Column K/);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
