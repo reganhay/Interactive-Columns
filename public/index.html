@@ -701,6 +701,162 @@ const Code = (() => {
 })();
 /* CODE:END */
 
+/* FINDER:START — "pick subjects": fit a list of wanted courses into a timetable.
+   Pure functions, tested by tests/finder.test.js. Wanted courses are exact names ("H Maths").
+   A layout is a set of columns that don't clash, with at most maxGaps study periods and
+   no column left that could still be added. Free columns in a layout are left for the pupil,
+   but only layouts where they can all be filled with new subjects are offered. */
+const Finder = (() => {
+  const cache = {};
+
+  /** Per year: layouts [{cols, gaps, highers}] and where each course is offered. */
+  function setup(year) {
+    if (cache[year]) return cache[year];
+    const cols = Rules.columnsFor(year), core = Rules.corePeriods(year).map(c => c.period);
+    const cover = c => Array.from({ length: c.periods[1] - c.periods[0] + 1 }, (_, i) => c.periods[0] + i);
+    const clash = (a, b) => a.periods[0] <= b.periods[1] && b.periods[0] <= a.periods[1];
+    const layouts = [];
+    for (let m = 1; m < 1 << cols.length; m++) {
+      const set = cols.filter((_, i) => m >> i & 1);
+      if (set.some((a, i) => set.slice(i + 1).some(b => clash(a, b)) || cover(a).some(p => core.includes(p)))) continue;
+      if (cols.some(c => !set.includes(c) && !set.some(s => clash(s, c)))) continue;
+      const used = new Set([...core, ...set.flatMap(cover)]);
+      const gaps = [];
+      for (let p = 1; p <= Rules.TOTAL_PERIODS; p++) if (!used.has(p)) gaps.push(p);
+      if (gaps.length <= Rules.YEARS[year].maxGaps)
+        layouts.push({ cols: set.map(c => c.id), gaps, highers: set.filter(c => c.level === "Higher").length });
+    }
+    // Fewest study periods, then most Highers: the first layout that fits is the best one.
+    layouts.sort((a, b) => a.gaps.length - b.gaps.length || b.highers - a.highers);
+    const offers = {}, courses = {};
+    cols.forEach(c => Rules.coursesFor(year, c.id).forEach(k => {
+      (offers[k.name] ||= []).push({ col: c.id, index: k.index });
+      courses[c.id] = Rules.coursesFor(year, c.id);
+    }));
+    return (cache[year] = { layouts, offers, courses });
+  }
+
+  /** Can the free columns all be filled with distinct subjects not in `taken`? */
+  function fillable(courses, free, taken) {
+    if (!free.length) return true;
+    const [col, ...rest] = free;
+    return courses[col].some(k => !taken.has(k.subject) &&
+      fillable(courses, rest, new Set([...taken, k.subject])));
+  }
+
+  /** Place every name in its own column of `layout`, leaving free columns fillable. */
+  function place(y, layout, names) {
+    const subjects = names.map(Rules.subjectOf);
+    if (new Set(subjects).size < names.length) return null;
+    const opts = names.map(n => (y.offers[n] || []).filter(o => layout.cols.includes(o.col)));
+    const order = names.map((_, i) => i).sort((a, b) => opts[a].length - opts[b].length);
+    const sel = {};
+    const go = k => {
+      if (k === order.length) {
+        const free = layout.cols.filter(c => !sel[c]);
+        return fillable(y.courses, free, new Set(subjects));
+      }
+      for (const o of opts[order[k]]) if (!sel[o.col]) {
+        sel[o.col] = o.index;
+        if (go(k + 1)) return true;
+        delete sel[o.col];
+      }
+      return false;
+    };
+    return go(0) ? { ...sel } : null;
+  }
+
+  /** Best timetable holding all `names`, or null. */
+  function fit(year, names) {
+    const y = setup(year);
+    for (const layout of y.layouts) {
+      const selection = place(y, layout, names);
+      if (selection) return { selection, cols: layout.cols, gaps: layout.gaps,
+        free: layout.cols.filter(c => !selection[c]), names: [...names] };
+    }
+    return null;
+  }
+
+  /**
+   * Fit a ranked list (most important first, up to 7) and reserves (up to 3).
+   * Strict priority: a course is only dropped if it can't fit with everything ranked above it.
+   * Then: most reserves, fewest study periods, most Highers. Returns
+   *   best          {selection, cols, gaps, free, names} — null if nothing fits
+   *   missing       [{name, reserve, why, with: [names]}] — why is "duplicate" (same subject as
+   *                 a course in `with`), "clash" (can't fit with the one or two courses in `with`)
+   *                 or "full" (no room alongside the courses in `with`)
+   *   alternatives  for each dropped ranked course, the best timetable that includes it:
+   *                 [{...fit, gained: [names], lost: [names]}]
+   */
+  function find(year, ranked, reserves = []) {
+    ranked = [...new Set(ranked)];
+    reserves = [...new Set(reserves)].filter(n => !ranked.includes(n));
+    const all = [...ranked, ...reserves], n = ranked.length;
+    const score = m => { // higher is better
+      let s = 0;
+      for (let i = 0; i < n; i++) s = s * 2 + (m >> i & 1);
+      let r = 0;
+      for (let i = n; i < all.length; i++) r += m >> i & 1;
+      return s * 8 + r;
+    };
+    const masks = Array.from({ length: 1 << all.length }, (_, m) => m)
+      .sort((a, b) => score(b) - score(a) || a - b);
+    const pick = m => all.filter((_, i) => m >> i & 1);
+    const fits = [];
+    for (const m of masks) {
+      if (fits.some(f => (f.mask & m) === m)) continue; // contained in something that fits already
+      const f = fit(year, pick(m));
+      if (f) fits.push({ ...f, mask: m });
+    }
+    // Ties (e.g. either of two reserves fits): fewest study periods, then most Highers.
+    const highers = f => f.cols.filter(c => Rules.columnsFor(year).find(x => x.id === c).level === "Higher").length;
+    const best = fits.filter(f => score(f.mask) === score(fits[0].mask))
+      .reduce((a, b) => (b.gaps.length < a.gaps.length || b.gaps.length === a.gaps.length && highers(b) > highers(a) ? b : a), fits[0]) || null;
+    const kept = best ? best.names : [];
+    const missing = all.filter(x => !kept.includes(x)).map(name => {
+      const i = all.indexOf(name), reserve = i >= n;
+      const dup = kept.find(k => Rules.subjectOf(k) === Rules.subjectOf(name));
+      if (dup) return { name, reserve, why: "duplicate", with: [dup] };
+      // Smallest set of kept courses ranked above it that it can't fit with.
+      let block = kept.filter(k => reserve || all.indexOf(k) < i);
+      for (const k of [...block].reverse()) {
+        const less = block.filter(x => x !== k);
+        if (!fit(year, [...less, name])) block = less;
+      }
+      // One or two courses explain it; more than that means there's simply no room.
+      return block.length && block.length <= 2 ? { name, reserve, why: "clash", with: block }
+        : { name, reserve, why: "full", with: block };
+    });
+    // For each dropped ranked course, the best timetable that does include it.
+    const alternatives = [];
+    missing.filter(x => !x.reserve).forEach(({ name }) => {
+      const f = fits.find(f => f.names.includes(name));
+      if (f && !alternatives.includes(f)) alternatives.push(f);
+    });
+    return { best, missing, alternatives: alternatives.map(f => ({ ...f,
+      gained: f.names.filter(x => !kept.includes(x)), lost: kept.filter(x => !f.names.includes(x)) })) };
+  }
+
+  /** Could this course be added to `names` and still fit? (live hints in the picker) */
+  const fitsWith = (year, names, name) => !!fit(year, [...names, name]);
+
+  /**
+   * Same courses, fewer study periods: returns a better fit for the courses in `selection`
+   * (columns moved only, never levels), or null if they're already in the best place.
+   */
+  function rearrange(year, selection) {
+    const names = Object.entries(selection).filter(([, i]) => i)
+      .map(([c, i]) => (Rules.coursesFor(year, c).find(k => k.index === i) || {}).name);
+    if (!names.length || names.some(x => !x)) return null;
+    const better = fit(year, names);
+    const now = Rules.options(year, selection).unavoidableGaps.length;
+    return better && better.gaps.length < now ? better : null;
+  }
+
+  return { setup, fit, find, fitsWith, rearrange };
+})();
+/* FINDER:END */
+
 /* APP:START — page behaviour. Uses DATA and Rules above. */
 (() => {
   const YEAR_GROUPS = [
