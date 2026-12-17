@@ -15,7 +15,9 @@
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--ink);
       font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-    main { max-width: 1180px; margin: 0 auto; padding: 16px; }
+    /* Extra space at the bottom so the end of the page can scroll clear of browser toolbars
+       that sit over the page (e.g. the bottom address bar on Samsung tablets). */
+    main { max-width: 1180px; margin: 0 auto; padding: 16px 16px 120px; }
     h1 { font-size: 1.45rem; margin: 0 0 4px; }
     h2 { font-size: 1.05rem; margin: 0 0 10px; }
     p { margin: 0 0 8px; }
