@@ -205,6 +205,12 @@ const DATA = {
   link* with the code already in place (`…/viewform?usp=pp_url&entry.NNN=CODE`)
   in a new tab.
 
+**Configured (step 5):** `DATA.form.url` is the form's `…/viewform`
+address and `DATA.form.codeEntryId` is `entry.2111634487`. The converter
+script keeps these when it regenerates the data. To switch to a different
+form, get its pre-filled link (⋮ → Get pre-filled link) and update both
+values.
+
 **Sheet** (formulas only, no Apps Script)
 - `Form responses 1`: filled by the form.
 - `Lookup`: pasted from the admin export.
@@ -248,4 +254,3 @@ editing the course data or the rules.
 - **Q1:** Which differently named courses count as the same subject (see §3,
   rule 5)? Currently all are allowed together. This is waiting on school
   confirmation.
-- **Q2:** The Google Form link is needed at step 5.

@@ -101,6 +101,8 @@
     .x { border: 0; background: none; font-size: 1.2rem; line-height: 1; padding: 4px 6px; color: var(--muted); border-radius: 6px; }
     .x:hover { background: var(--core-soft); color: var(--bad); }
     .primary { width: 100%; border: 0; border-radius: 8px; padding: 12px; background: var(--higher); color: #fff; font-weight: 600; }
+    a.primary { display: block; text-align: center; text-decoration: none; margin-top: 10px; }
+    #submit-msg { margin: 6px 0 0; }
     .primary:disabled { background: var(--core); cursor: not-allowed; }
     .link { border: 0; background: none; color: var(--higher); text-decoration: underline; padding: 0; }
 
@@ -163,7 +165,9 @@
                 <button type="button" class="btn" id="copy-code">Copy</button>
               </div>
               <p class="small" id="copy-msg" aria-live="polite"></p>
-              <p class="muted small" id="submit-note">Paste this code into the subject choice form. If you change your choices, your code changes too, so always use the latest one.</p>
+              <a class="primary" id="submit-form" target="_blank" rel="noopener" hidden>Submit my choices</a>
+              <p class="muted small" id="submit-note"></p>
+              <p class="small" id="submit-msg" aria-live="polite"></p>
             </div>
             <p class="muted small" id="code-note"></p>
           </section>
@@ -430,8 +434,8 @@ const DATA = {
   ],
   "subjectOverrides": {},
   "form": {
-    "url": "",
-    "codeEntryId": ""
+    "url": "https://docs.google.com/forms/d/e/1FAIpQLSeLo7DYgEFuG14x7DhUEwNy378m0Qzc5Ct8Nk1wriuwRCy4Tg/viewform",
+    "codeEntryId": "entry.2111634487"
   }
 };
 /* DATA:END */
@@ -658,7 +662,14 @@ const Code = (() => {
     return { ok: true, version, year, selection };
   }
 
-  return { ALPHABET, LENGTH, checkChar, encode, decode, normalise };
+  /** Google Form link with the code pre-filled, or "" if no form is set up in DATA.form. */
+  function formLink(code) {
+    const { url, codeEntryId } = DATA.form || {};
+    if (!url || !codeEntryId) return "";
+    return `${url}?usp=pp_url&${encodeURIComponent(codeEntryId)}=${encodeURIComponent(code)}`;
+  }
+
+  return { ALPHABET, LENGTH, checkChar, encode, decode, normalise, formLink };
 })();
 /* CODE:END */
 
@@ -853,7 +864,13 @@ const Code = (() => {
     $("code-box").hidden = !show;
     $("code-note").textContent = result.valid ? "" : "This unlocks when your timetable is complete.";
     const code = show ? Code.encode(state.year, state.sel) : "";
-    if ($("code-out").value !== code) { $("code-out").value = code; $("copy-msg").textContent = ""; }
+    if ($("code-out").value !== code) { $("code-out").value = code; $("copy-msg").textContent = ""; $("submit-msg").innerHTML = ""; }
+    const link = show ? Code.formLink(code) : "";
+    $("submit-form").hidden = !link;
+    if (link) $("submit-form").href = link;
+    $("submit-note").textContent = link
+      ? "Opens the choices form in a new tab with your code filled in. Sign in with your Edubuzz account if asked, then press Submit. If you change your choices later, submit again with your new code; only your latest one counts."
+      : "Paste this code into the subject choice form. If you change your choices, your code changes too, so always use the latest one.";
   }
 
   async function copyCode() {
@@ -928,6 +945,10 @@ const Code = (() => {
   $("picker").addEventListener("click", e => { if (e.target === $("picker")) $("picker").close(); });
   $("get-code").addEventListener("click", () => { state.showCode = true; render(); $("code-out").focus(); $("code-out").select(); });
   $("copy-code").addEventListener("click", copyCode);
+  $("submit-form").addEventListener("click", () => {
+    const url = esc(DATA.form.url);
+    $("submit-msg").innerHTML = `The form should open in a new tab. If it didn't, copy your code and <a href="${url}" target="_blank" rel="noopener">open the form here</a>.`;
+  });
   $("code-out").addEventListener("focus", e => e.target.select());
 
   restore();

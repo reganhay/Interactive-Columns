@@ -124,3 +124,16 @@ test("decode rejects bad codes with a helpful message", () => {
 test("encode refuses indexes that don't fit in one character", () => {
   assert.throws(() => Code.encode("S5", { H: 36 }));
 });
+
+test("formLink pre-fills the code into the Google Form", () => {
+  const code = Code.encode("S5", { H: 4, C: 8, J: 2, K: 5, L: 6 });
+  const url = new URL(Code.formLink(code));
+  assert.equal(url.origin + url.pathname, DATA.form.url);
+  assert.equal(url.searchParams.get("usp"), "pp_url");
+  assert.equal(url.searchParams.get(DATA.form.codeEntryId), code);
+});
+
+test("formLink is empty when no form is set up", () => {
+  const { Code: C } = load({ form: { url: "", codeEntryId: "" } });
+  assert.equal(C.formLink("A5402560080000E"), "");
+});
