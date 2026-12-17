@@ -1,0 +1,11 @@
+{
+  "name": "interactive-columns-tools",
+  "private": true,
+  "description": "Build tools for the embed file (not used by the live site).",
+  "scripts": {
+    "build-embed": "node build_embed.js"
+  },
+  "devDependencies": {
+    "html-minifier-terser": "7.2.0"
+  }
+}

@@ -33,6 +33,11 @@
     /* Layout: timetable + side panel */
     .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 24px; margin-bottom: 14px; }
     .top p { margin: 0; }
+    /* Inside a Google Site (or any frame): blend in, tighten up, let the Site provide the title. */
+    .embedded body { background: #fff; }
+    .embedded main { max-width: none; padding: 8px 4px; }
+    .embedded .intro { display: none; }
+    .embedded .top { margin-bottom: 10px; }
     .year-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
     .year-label { font-weight: 600; }
     .builder { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
@@ -154,7 +159,7 @@
 <body>
   <main>
     <header class="top">
-      <div>
+      <div class="intro">
         <h1>Build your timetable</h1>
         <p class="muted">Fill your week with courses. Highers take 6 periods and National 5s take 4, so some columns block others.</p>
       </div>
@@ -711,6 +716,11 @@ const Code = (() => {
   const span = ([a, b]) => `periods ${a}–${b}`;
 
   const state = { year: null, sel: {} };
+
+  // Embedded in a Google Site (or opened with ?embed): use the compact look.
+  let framed = true;
+  try { framed = window.self !== window.top; } catch (e) { /* cross-origin frame */ }
+  if (framed || new URLSearchParams(location.search).has("embed")) document.documentElement.classList.add("embedded");
 
   // ---------- saving progress in this browser (best effort) ----------
   function save() {

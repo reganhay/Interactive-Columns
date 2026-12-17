@@ -10,8 +10,9 @@ formulas only (no Apps Script).
   external dependencies, to embed in the school Google Site.
 - **Source data:** the "Senior Columns" sheet of `PLHS_Draft_Columns_for_PTs.xlsx`.
 - **Hosting:** this repo. `public/` auto-deploys to `timetable.reganhay.com`
-  (see README). The same file can be pasted into Google Sites → Insert → Embed
-  → *Embed code*, or embedded by URL.
+  (see README). The school network blocks that domain, so pupils use a
+  compact copy, `embed/embed.html`, pasted into Google Sites → Insert → Embed
+  → *Embed code*.
 
 ---
 
@@ -249,7 +250,7 @@ We'll build one step at a time, and you review after each step.
 | 4 | **Code:** encode and decode, check character, copy button, and round-trip tests. | code panel |
 | 5 | **Form link:** you create the form and share its pre-filled link; I wire up the Submit button. | live submit |
 | 6 | **Sheet:** a ready-made **Choices** tab (`sheet/Choices.csv`) with all the formulas and the course list. It's imported once into the response spreadsheet. | `sheet/Choices.csv`, `docs/sheet-setup.md` |
-| 7 | **Embed and test:** Google Sites embed, testing inside the Sites iframe (pop-up and new-tab behaviour), and a final check on a real device. | deployed |
+| 7 | **Embed:** the school network blocks reganhay.com, so `embed/embed.html` is pasted into Google Sites as embed code. It's a minified copy of the page, about 30 KB, built by `tools/build_embed.js`. The page switches to a compact look inside the Site. It has been tested in sandboxed frames; the final check is a real pupil on a school Chromebook. | `embed/embed.html`, `docs/google-sites.md` |
 
 ---
 

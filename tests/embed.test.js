@@ -1,0 +1,56 @@
+// Run with: node --test 'tests/*.test.js'
+// Checks embed/embed.html (the file pasted into Google Sites) is current, compact,
+// and works inside a sandboxed frame like the one Google Sites uses.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("fs");
+const path = require("path");
+
+const root = path.join(__dirname, "..");
+const EMBED = path.join(root, "embed", "embed.html");
+let build = null;
+try { ({ build } = require("../tools/build_embed")); } catch (e) { /* tools not installed: cd tools && npm install */ }
+let playwright = null;
+try { playwright = require("playwright"); } catch (e) { /* browser tests skipped */ }
+
+const MAX_BYTES = 40 * 1024;
+
+test("embed.html is up to date with public/index.html (run: node tools/build_embed.js)", { skip: !build && "run: cd tools && npm install" }, async () => {
+  const expected = await build(fs.readFileSync(path.join(root, "public", "index.html"), "utf8"));
+  assert.equal(fs.readFileSync(EMBED, "utf8"), expected);
+});
+
+test(`embed.html is compact (under ${MAX_BYTES / 1024} KB) and self-contained`, () => {
+  const html = fs.readFileSync(EMBED, "utf8");
+  assert.ok(Buffer.byteLength(html) < MAX_BYTES, `${Buffer.byteLength(html)} bytes`);
+  assert.doesNotMatch(html, /<script[^>]+src=|<link[^>]+stylesheet/i, "must not load external files");
+  assert.doesNotMatch(html, /DATA:START|RULES:START/, "comments should be stripped");
+  assert.match(html, /entry\.2111634487/, "form link must survive minifying");
+});
+
+test("embed.html works inside a Google Sites-style sandboxed frame", { skip: !playwright && "playwright not installed", timeout: 120000 }, async () => {
+  const html = fs.readFileSync(EMBED, "utf8");
+  const browser = await playwright.chromium.launch();
+  try {
+    const errors = [];
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    await ctx.route(/google\.com/, r => r.fulfill({ status: 200, body: "stub" }));   // never contact the real form
+    const host = await ctx.newPage();
+    host.on("pageerror", e => errors.push(e.message));
+    const srcdoc = html.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    await host.setContent(`<iframe sandbox="allow-scripts allow-popups allow-forms" style="width:1100px;height:800px;border:0" srcdoc="${srcdoc}"></iframe>`);
+    const f = host.frames()[1];
+    await f.click('button[data-year="S5"]');
+    for (const [c, n] of [["H", "H HFT (Bi-level?)"], ["I", "H PE"], ["D", "N5 D&M"], ["E", "N5 History"], ["F", "Level 5 Personal Finance"], ["L", "H Music"]]) {
+      await f.click(`button[data-col="${c}"]`);
+      await f.click(`#pk-courses button:has-text("${n}")`);
+    }
+    assert.equal(await f.evaluate(() => document.documentElement.classList.contains("embedded")), true);
+    assert.equal(await f.inputValue("#code-out"), "A5220010006620P");   // the real test submission
+    const [popup] = await Promise.all([host.waitForEvent("popup"), f.click("#submit-form")]);
+    assert.equal(new URL(popup.url()).searchParams.get("entry.2111634487"), "A5220010006620P");
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
