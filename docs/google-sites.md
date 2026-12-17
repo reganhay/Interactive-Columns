@@ -5,7 +5,8 @@ into Google Sites as **embed code**. Google then hosts it, and the school
 filter can't block it.
 
 The file to paste is **`embed/embed.html`**. It's the same page as
-`public/index.html`, compacted to about 30 KB.
+`public/index.html`, compacted to about 41 KB. Google doesn't publish a size
+limit for embed code; the tests keep the file under 50 KB.
 
 ## 1. Copy the code
 
@@ -39,12 +40,20 @@ background and no heading of its own, so give the Site page a title such as
 Use a pupil account on a school Chromebook if possible:
 
 1. Open the published Site page.
-2. Choose a year group and build a timetable.
-3. Click **Submit my choices**.
+2. Choose a year group. The page opens on **Pick subjects**:
+   - Add a few courses with **+ Add a course**, including two that clash
+     (for example FA Business and H Physics, which are both only in column K).
+     The second should show in red with a reason, and a **Swap** offer below.
+   - Add a reserve, and tap any column marked *Choose…* in the timetable.
+3. Switch to **Pick columns** and build a timetable by hand with study periods,
+   e.g. S5→S6: H Drama (I), H Music (K), H Apps Maths (L), N5 Biology (A),
+   N5 English (D). The panel should offer **Rearrange**; press it, then
+   **Undo**.
+4. Click **Submit my choices**.
    - The Google Form should open in a new tab with the code filled in.
    - If it doesn't open, use **Copy** and the "open the form here" link
      instead, and tell Claude what happened.
-4. Submit the form. The pupil should appear in the **Choices** tab of the
+5. Submit the form. The pupil should appear in the **Choices** tab of the
    response spreadsheet within a few seconds.
 
 On phones, Google Sites shows the same box. The builder scrolls inside it,

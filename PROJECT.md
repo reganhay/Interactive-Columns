@@ -252,6 +252,18 @@ We'll build one step at a time, and you review after each step.
 | 6 | **Sheet:** a ready-made **Choices** tab (`sheet/Choices.csv`) with all the formulas and the course list. It's imported once into the response spreadsheet. | `sheet/Choices.csv`, `docs/sheet-setup.md` |
 | 7 | **Embed:** the school network blocks reganhay.com, so `embed/embed.html` is pasted into Google Sites as embed code. It's a minified copy of the page, about 30 KB, built by `tools/build_embed.js`. The page switches to a compact look inside the Site. It has been tested in sandboxed frames; the final check is a real pupil on a school Chromebook. | `embed/embed.html`, `docs/google-sites.md` |
 
+### V2: Pick subjects
+
+| # | Step | Output |
+|---|---|---|
+| 8 | **Finder logic:** a `FINDER` block fits a ranked list of exact courses (up to 7) plus up to 3 reserves into the best timetable. Strict priority (a course is only dropped if it can't fit with those above it), then most reserves, fewest study periods, most Highers. Explains dropped courses (same subject, clash, no room) and offers one swap per dropped course. Tested against `Rules.evaluate` and an independent brute force. | `FINDER` block, `tests/finder.test.js` |
+| 9 | **Pick subjects view:** a *Pick subjects / Pick columns* switch (subjects first). The list is applied to the timetable live; free columns can still be tapped. Add-a-course dialog with search and "won't fit" hints. | `public/index.html` |
+| 10 | **Rearrange tip:** when the same courses fit other columns with fewer study periods, the status panel offers to move them (columns only, never levels), with Undo. | `public/index.html` |
+| 11 | **Embed:** the build stores courses as plain strings and minifies harder; the size cap is now 50 KB (Google publishes no limit). | `tools/build_embed.js`, `tests/embed.test.js` |
+
+The choice code, form link and Choices sheet are unchanged, so V1 codes still
+decode.
+
 ---
 
 ### Running the tests
@@ -260,7 +272,7 @@ We'll build one step at a time, and you review after each step.
 node --test 'tests/*.test.js'
 ```
 
-The tests load the `DATA` and `RULES` blocks straight from
+The tests load the `DATA`, `RULES`, `CODE` and `FINDER` blocks straight from
 `public/index.html`, so they check the exact code that ships. Run them after
 editing the course data or the rules.
 

@@ -165,6 +165,7 @@
     .want .rank { flex: none; width: 18px; color: var(--muted); font-weight: 600; text-align: right; }
     .want li.no small { color: var(--bad); }
     .tag.no { background: var(--bad); }
+    .tag.wait { background: var(--core); }
     .want .x { font-size: 1rem; }
     @media (max-width: 500px) { .want .per { display: none; } .want li { gap: 6px; padding: 6px; } .want .x { padding: 4px; } }
     .want .x:disabled { visibility: hidden; }
@@ -995,7 +996,7 @@ const Finder = (() => {
     if (m.why === "clash") return m.with.length === 1 && colsOf(m.with[0]) === colsOf(m.name)
       ? `Only in ${colsOf(m.name)}, which ${m.with[0]} needs.`
       : `Won't fit with ${and(m.with)}. It's only in ${colsOf(m.name)}.`;
-    return reserve ? "No room left for this reserve." : "No room left after the courses above it.";
+    return reserve ? "Not used: no room left." : "No room left after the courses above it.";
   }
 
   function renderSubjects() {
@@ -1003,10 +1004,13 @@ const Finder = (() => {
     const row = (name, i, list) => {
       const col = placedIn(name), c = col && DATA.columns.find(x => x.id === col);
       const last = state[list].length - 1;
-      const tag = c ? `<span class="tag ${levelClass(c.level)}" title="Column ${col}">${col}</span>` : `<span class="tag no" aria-hidden="true">✗</span>`;
+      // A reserve that isn't used is fine, so it's grey rather than red.
+      const spare = !c && list === "reserve";
+      const tag = c ? `<span class="tag ${levelClass(c.level)}" title="Column ${col}">${col}</span>`
+        : spare ? `<span class="tag wait" aria-hidden="true">–</span>` : `<span class="tag no" aria-hidden="true">✗</span>`;
       const note = c ? `Column ${col}<span class="per"> · ${span(c.periods)}</span>` : esc(whyNot(r.missing.find(m => m.name === name), list === "reserve"));
       const btn = (act, label, text, off) => `<button type="button" class="x" data-act="${act}" data-list="${list}" data-i="${i}" aria-label="${label} ${esc(name)}"${off ? " disabled" : ""}>${text}</button>`;
-      return `<li class="${c ? "" : "no"}">${list === "want" ? `<span class="rank">${i + 1}</span>` : ""}${tag}
+      return `<li class="${c || spare ? "" : "no"}">${list === "want" ? `<span class="rank">${i + 1}</span>` : ""}${tag}
         <span class="name">${esc(name)}<small>${note}</small></span>
         ${list === "want" ? btn("up", "Move up", "↑", i === 0) + btn("down", "Move down", "↓", i === last) : ""}${btn("del", "Remove", "×")}</li>`;
     };
