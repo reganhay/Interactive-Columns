@@ -154,9 +154,13 @@ The code only has to be decoded reliably; it doesn't need to be readable.
 - **Example:** `A5402560080000E` is version A, choosing for S5. The slots read
   H=4 (H English), J=2 (H Art), K=5 (H History), L=6 (H Maths) and C=8
   (N5 Physics); the other columns are 0. `E` is the check character.
-- **On the page:** "Get my code" appears once the timetable is valid. It shows
-  the code with a Copy button, which falls back to selecting the text if an
-  embed blocks the clipboard. The code updates live if choices change.
+- **On the page:** the code appears automatically in the status panel once the
+  timetable is valid, with Copy and Submit buttons. Copy falls back to
+  selecting the text if an embed blocks the clipboard. The code updates live
+  if choices change.
+  - On wide screens the panel sits on the right and stays in view while
+    scrolling.
+  - On phones it is stuck to the bottom of the screen.
 - **Data version:** if the column lists are edited after codes have been
   issued, the version letter changes. The Sheet keeps one lookup table per
   version, so older codes still decode correctly.

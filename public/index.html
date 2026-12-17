@@ -31,11 +31,28 @@
     .years small { color: var(--muted); font-weight: 400; }
 
     /* Layout: timetable + side panel */
+    .top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px 24px; margin-bottom: 14px; }
+    .top p { margin: 0; }
+    .year-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+    .year-label { font-weight: 600; }
     .builder { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
-    .builder > .card { margin: 0; }
-    .side { position: sticky; top: 12px; display: grid; gap: 16px; }
+    .maincol { display: grid; gap: 16px; min-width: 0; }
+    .maincol > .card, .side > .card { margin: 0; }
+    /* The status + code panel stays in view while scrolling. */
+    .side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; }
     /* Narrow screens: one column, with the status box moved above the timetable. */
-    @media (max-width: 900px) { .builder { grid-template-columns: 1fr; } .side { display: contents; } #status { order: -1; } }
+    /* Narrow screens: one column, with the status + code panel stuck to the bottom of the screen. */
+    @media (max-width: 900px) {
+      .builder { grid-template-columns: 1fr; }
+      .side { top: auto; bottom: 0; max-height: 70vh; z-index: 2; }
+      .side > .card { box-shadow: 0 -6px 18px rgba(20, 25, 35, .18); }
+      #status p { margin-bottom: 4px; }
+      .side > .card { padding: 12px 14px; }
+      #code-box { margin-top: 8px; padding-top: 8px; }
+      .code-row { grid-template-columns: minmax(0, 1fr) auto; }
+      #code-out { font-size: 1rem; letter-spacing: .04em; padding: 8px 4px; }
+      #submit-note { font-size: .78rem; margin-top: 6px; }
+    }
 
     .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--muted); margin-bottom: 12px; }
     .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; background: var(--sw); border: 1px solid var(--bd, transparent); }
@@ -90,10 +107,13 @@
     .status.bad { border-color: var(--bad); background: var(--bad-soft); }
     .meter { height: 10px; background: var(--core-soft); border-radius: 99px; overflow: hidden; margin: 8px 0; }
     .meter > div { height: 100%; background: var(--n5); width: var(--w); transition: width .2s; }
+    .status h2 { margin-bottom: 6px; }
+    #code-box { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+    .code-label { font-weight: 600; font-size: .9rem; }
     .status ul { margin: 6px 0 0; padding-left: 18px; }
-    .choices { list-style: none; margin: 0; padding: 0; }
-    .choices li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
-    .choices li:last-child { border-bottom: 0; }
+    .choices { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+    .choices li { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; }
+    .choices li.muted { border: 0; padding: 0; }
     .tag { flex: none; width: 26px; height: 26px; border-radius: 6px; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85rem; }
     .tag.higher { background: var(--higher); } .tag.n5 { background: var(--n5); } .tag.study { background: var(--study); }
     .choices .name { flex: 1; min-width: 0; }
@@ -101,7 +121,7 @@
     .x { border: 0; background: none; font-size: 1.2rem; line-height: 1; padding: 4px 6px; color: var(--muted); border-radius: 6px; }
     .x:hover { background: var(--core-soft); color: var(--bad); }
     .primary { width: 100%; border: 0; border-radius: 8px; padding: 12px; background: var(--higher); color: #fff; font-weight: 600; }
-    a.primary { display: block; text-align: center; text-decoration: none; margin-top: 10px; }
+    a.primary { display: block; text-align: center; text-decoration: none; margin-top: 4px; }
     #submit-msg { margin: 6px 0 0; }
     .primary:disabled { background: var(--core); cursor: not-allowed; }
     .link { border: 0; background: none; color: var(--higher); text-decoration: underline; padding: 0; }
@@ -126,40 +146,44 @@
     .code-row { display: grid; gap: 8px; margin-top: 4px; }
     #code-out { width: 100%; min-width: 0; font: 700 1.15rem/1 ui-monospace, "SFMono-Regular", Consolas, monospace; letter-spacing: .08em;
       text-align: center; padding: 10px 6px; border: 2px solid var(--higher); border-radius: 8px; background: var(--higher-soft); color: var(--ink); }
-    #copy-msg { color: var(--good); font-weight: 600; min-height: 1.2em; margin: 6px 0 0; }
+    #copy-msg { color: var(--good); font-weight: 600; margin: 4px 0; }
+    #copy-msg:empty { display: none; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Build your timetable</h1>
-    <p class="muted">Choose a course in each column to fill your week. Highers take 6 periods and National 5 courses take 4, so some columns block others.</p>
-
-    <section class="card" aria-labelledby="year-h">
-      <h2 id="year-h">1. Which year are you in now?</h2>
-      <div class="years" id="years" role="group" aria-labelledby="year-h"></div>
-    </section>
+    <header class="top">
+      <div>
+        <h1>Build your timetable</h1>
+        <p class="muted">Fill your week with courses. Highers take 6 periods and National 5s take 4, so some columns block others.</p>
+      </div>
+      <div class="year-pick">
+        <span id="year-h" class="year-label">Which year are you in now?</span>
+        <div class="years" id="years" role="group" aria-labelledby="year-h"></div>
+      </div>
+    </header>
 
     <div id="builder" hidden>
       <div class="builder">
-        <section class="card" aria-labelledby="tt-h">
-          <h2 id="tt-h">2. Pick your columns</h2>
-          <p class="muted" id="tt-help"></p>
-          <div class="legend" id="legend"></div>
-          <div class="grid" id="grid"></div>
-        </section>
-
-        <aside class="side">
-          <section class="card status" id="status" aria-live="polite"></section>
+        <div class="maincol">
+          <section class="card" aria-labelledby="tt-h">
+            <h2 id="tt-h">Pick your columns</h2>
+            <p class="muted" id="tt-help"></p>
+            <div class="legend" id="legend"></div>
+            <div class="grid" id="grid"></div>
+          </section>
           <section class="card" aria-labelledby="ch-h">
             <h2 id="ch-h">Your choices</h2>
             <ul class="choices" id="choices"></ul>
           </section>
-          <section class="card" aria-labelledby="code-h">
-            <h2 id="code-h">3. Get your code</h2>
-            <button class="primary" id="get-code" disabled>Get my code</button>
+        </div>
+
+        <aside class="side">
+          <section class="card status" id="panel">
+            <div id="status" aria-live="polite"></div>
             <div id="code-box" hidden>
-              <label for="code-out" class="muted small">Your choice code</label>
+              <label for="code-out" class="code-label">Your choice code</label>
               <div class="code-row">
                 <input id="code-out" readonly spellcheck="false" autocomplete="off">
                 <button type="button" class="btn" id="copy-code">Copy</button>
@@ -169,7 +193,6 @@
               <p class="muted small" id="submit-note"></p>
               <p class="small" id="submit-msg" aria-live="polite"></p>
             </div>
-            <p class="muted small" id="code-note"></p>
           </section>
         </aside>
       </div>
@@ -687,7 +710,7 @@ const Code = (() => {
   const levelName = level => (level === "Higher" ? "Higher" : "National 5");
   const span = ([a, b]) => `periods ${a}–${b}`;
 
-  const state = { year: null, sel: {}, showCode: false };
+  const state = { year: null, sel: {} };
 
   // ---------- saving progress in this browser (best effort) ----------
   function save() {
@@ -810,7 +833,6 @@ const Code = (() => {
     const year = state.year;
     const choosable = Rules.TOTAL_PERIODS - Rules.corePeriods(year).length;
     const filled = result.slots.filter(s => s.kind === "course").length;
-    const el = $("status");
     let cls = "", title, body = "";
 
     const hard = result.problems.filter(p => p.type !== "gaps" && p.type !== "unfilled");
@@ -841,8 +863,9 @@ const Code = (() => {
       }
     }
     const pct = Math.round((filled / choosable) * 100);
-    el.className = `card status ${cls}`;
-    el.innerHTML = `<h2>${title}</h2><div class="meter" aria-hidden="true"><div style="--w:${pct}%"></div></div>${body}`;
+    const meter = result.valid ? "" : `<div class="meter" aria-hidden="true"><div style="--w:${pct}%"></div></div>`;
+    $("panel").className = `card status ${cls}`;
+    $("status").innerHTML = `<h2>${title}</h2>${meter}${body}`;
   }
 
   function renderChoices(result) {
@@ -858,19 +881,16 @@ const Code = (() => {
 
   // ---------- choice code ----------
   function renderCode(result) {
-    const show = result.valid && state.showCode;
-    $("get-code").hidden = show;
-    $("get-code").disabled = !result.valid;
+    const show = result.valid;
     $("code-box").hidden = !show;
-    $("code-note").textContent = result.valid ? "" : "This unlocks when your timetable is complete.";
     const code = show ? Code.encode(state.year, state.sel) : "";
     if ($("code-out").value !== code) { $("code-out").value = code; $("copy-msg").textContent = ""; $("submit-msg").innerHTML = ""; }
     const link = show ? Code.formLink(code) : "";
     $("submit-form").hidden = !link;
     if (link) $("submit-form").href = link;
     $("submit-note").textContent = link
-      ? "Opens the choices form in a new tab with your code filled in. Sign in with your Edubuzz account if asked, then press Submit. If you change your choices later, submit again with your new code; only your latest one counts."
-      : "Paste this code into the subject choice form. If you change your choices, your code changes too, so always use the latest one.";
+      ? "Opens the form with your code filled in. Sign in with Edubuzz if asked, then press Submit. Changed your mind later? Submit again; only your latest code counts."
+      : "Paste this code into the subject choice form. If you change your choices, use your new code.";
   }
 
   async function copyCode() {
@@ -943,7 +963,6 @@ const Code = (() => {
   $("pk-clear").addEventListener("click", () => { delete state.sel[picking]; $("picker").close(); render(); });
   $("pk-close").addEventListener("click", () => $("picker").close());
   $("picker").addEventListener("click", e => { if (e.target === $("picker")) $("picker").close(); });
-  $("get-code").addEventListener("click", () => { state.showCode = true; render(); $("code-out").focus(); $("code-out").select(); });
   $("copy-code").addEventListener("click", copyCode);
   $("submit-form").addEventListener("click", () => {
     const url = esc(DATA.form.url);
