@@ -4,6 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("fs");
 const path = require("path");
 const { load } = require("./load");
+const { spawnSync } = require("child_process");
+const os = require("os");
 const { buildSheet, toCSV, testCodes, ROWS } = require("../tools/sheet");
 
 const ctx = load();
@@ -53,11 +55,11 @@ function simulate(responses, lookupRows) {
   });
 }
 
-test("layout matches the doc: A Email, B Year, C–N columns, O Check … S Code, helpers U–X, lookup Z–AA", () => {
+test("layout: A Email, B Year, C–N columns, O Check … S Code, helpers U–X, lookup Z–AA", () => {
   assert.deepEqual(sheet.visible, ["Email address", "Year", "H", "I", "J", "K", "L", "A", "B", "C", "D", "E", "F", "G",
     "Check", "Submitted", "Times submitted", "Other information", "Code"]);
   assert.deepEqual(sheet.layout, { first: "C", last: "N", code: "S", check: "O", helper: ["U", "V", "W", "X"], lookup: ["Z", "AA"] });
-  assert.deepEqual(Object.keys(sheet.formulas).sort(), ["A2", "B2", "C2", "O2", "P2", "Q2", "R2", "S2", "U2"]);
+  assert.deepEqual(Object.keys(sheet.formulas).sort(), "ABCDEFGHIJKLMNOPQRSUVWX".split(""));
 });
 
 test("course columns C–N are in the same order as the code", () => {
@@ -72,15 +74,23 @@ test("lookup: one row per course with unique keys", () => {
 
 test("CSV: reads back cell-for-cell, with every formula intact", () => {
   const rows = parseCSV(toCSV(sheet.grid));
-  assert.equal(rows.length, ROWS);
+  assert.equal(rows.length, ROWS + 1);
   rows.forEach((r, i) => assert.deepEqual(r, sheet.grid[i], `row ${i + 1}`));
   const cell = ref => { const m = ref.match(/^([A-Z]+)(\d+)$/); let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return rows[m[2] - 1][c - 1]; };
-  for (const [ref, f] of Object.entries(sheet.formulas)) assert.equal(cell(ref), f, ref);
+  for (const [c, f] of Object.entries(sheet.formulas)) assert.equal(cell(c + "2"), f, c);
+  for (const [c, f] of Object.entries(sheet.rowFormulas(ROWS + 1))) assert.equal(cell(c + (ROWS + 1)), f, c);
   assert.equal(cell("Z2"), `${DATA.version}H1`);
 });
 
 test("committed sheet/Choices.csv is up to date (run: node tools/make_sheet.js)", () => {
   assert.equal(fs.readFileSync(path.join(root, "sheet", "Choices.csv"), "utf8"), toCSV(sheet.grid));
+});
+
+test("formulas: standard functions only (no ARRAYFORMULA/MAP/open ranges, which show #NAME? on CSV import)", () => {
+  for (const [c, f] of Object.entries(sheet.formulas)) {
+    assert.doesNotMatch(f, /ARRAYFORMULA|\bMAP\(|LAMBDA|\bLET\(|SORTN|REGEX|CHOOSECOLS|SEQUENCE|FILTER\(/, c);
+    assert.doesNotMatch(f, /[A-Z$]\d+:\$?[A-Z]+(?![A-Z\d$])/, `${c} has an open-ended range`);
+  }
 });
 
 test("formulas: balanced brackets and quotes, same alphabet as the code", () => {
@@ -91,8 +101,8 @@ test("formulas: balanced brackets and quotes, same alphabet as the code", () => 
     for (const ch of f.replace(/"[^"]*"/g, '""')) { depth += ch === "(" ? 1 : ch === ")" ? -1 : 0; assert.ok(depth >= 0, ref); }
     assert.equal(depth, 0, `${ref} brackets`);
   }
-  assert.ok(sheet.formulas.O2.includes(`"${A}"`));
-  assert.match(sheet.formulas.C2, /SEQUENCE\(1, 12, 3\)/);
+  assert.ok(sheet.formulas.O.includes(`"${A}"`));
+  DATA.columns.forEach((c, i) => assert.match(sheet.formulas[String.fromCharCode(67 + i)], new RegExp(`MID\\(\\$S2, ${3 + i}, 1\\)`)));
 });
 
 test("simulated tab decodes 500 random pupils exactly like the page", () => {
@@ -144,4 +154,48 @@ test("test codes are valid timetables, and the doc lists them", () => {
     Object.entries(t.names).forEach(([c, n]) => assert.equal(DATA.columns.find(x => x.id === c).courses[t.selection[c] - 1].name, n));
     assert.ok(doc.includes(t.code), `doc missing ${t.code}`);
   }
+});
+
+// Recalculates the real CSV in LibreOffice (a genuine spreadsheet engine), with the
+// response that failed in Google Sheets plus awkward cases. Skipped if LibreOffice isn't installed.
+const hasSoffice = spawnSync("soffice", ["--version"]).status === 0;
+test("LibreOffice: the imported tab decodes real form responses", { skip: !hasSoffice && "LibreOffice not installed", timeout: 300000 }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "choices-"));
+  const csvPath = path.join(dir, "Choices.csv");
+  fs.writeFileSync(csvPath, toCSV(sheet.grid));
+  const [t5, t4, t6] = testCodes(ctx).map(t => t.code);
+  const typo = t5.slice(0, 14) + (t5[14] === "0" ? "1" : "0");
+  const responses = [
+    ["2026-12-17 13:24:50", "rhay1@edubuzz.org", "A5220010006620P", "Test"],   // the real test submission
+    ["2026-12-17 13:30:00", "twice@x.org", t5, ""],
+    ["2026-12-17 13:31:00", "s4@x.org", t4.toLowerCase().replace(/(.{5})/g, "$1 -"), "messy"],
+    ["2026-12-17 13:32:00", "typo@x.org", typo, ""],
+    ["2026-12-17 13:33:00", "twice@x.org", t6, "changed mind"],
+    ["2026-12-17 13:34:00", "junk@x.org", "hello", ""],
+  ];
+  fs.writeFileSync(path.join(dir, "r.json"), JSON.stringify(responses));
+  const run = spawnSync("python3", [path.join(__dirname, "eval_sheet.py"), csvPath, path.join(dir, "r.json"), dir], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  const rows = JSON.parse(run.stdout);
+  const H = rows[0];
+  const at = (row, name) => row[H.indexOf(name)];
+  const expectRow = (row, email, code, check, times, other) => {
+    assert.equal(at(row, "Email address"), email);
+    assert.equal(at(row, "Check"), check, email);
+    assert.equal(String(at(row, "Times submitted")), String(times), email);
+    assert.equal(at(row, "Other information"), other, email);
+    if (check !== "OK") { DATA.columns.forEach(c => assert.equal(at(row, c.id), "", email)); return; }
+    const d = Code.decode(code);
+    assert.equal(at(row, "Year"), d.year, email);
+    DATA.columns.forEach(c => assert.equal(at(row, c.id), d.selection[c.id] ? c.courses[d.selection[c.id] - 1].name : "", `${email} column ${c.id}`));
+  };
+  // One row per pupil, in order of their newest submission.
+  expectRow(rows[1], "rhay1@edubuzz.org", "A5220010006620P", "OK", 1, "Test");
+  expectRow(rows[2], "s4@x.org", t4, "OK", 1, "messy");
+  expectRow(rows[3], "typo@x.org", typo, "Typing mistake", 1, "");
+  expectRow(rows[4], "twice@x.org", t6, "OK", 2, "changed mind");
+  expectRow(rows[5], "junk@x.org", "", "Not a valid code", 1, "");
+  assert.equal(rows[6][0], "");
+  assert.equal(at(rows[1], "H"), "H HFT (Bi-level?)");   // matches the builder screenshot
+  assert.equal(at(rows[1], "F"), "Level 5 Personal Finance");
 });

@@ -1,7 +1,12 @@
 // Builds the "Choices" tab for the pupil response spreadsheet.
-// Used by tools/make_sheet.js (writes sheet/Choices.csv) and tests/sheet.test.js.
+// Used by tools/make_sheet.js (writes sheet/Choices.csv) and the tests.
 //
-// Layout of the tab (row 1 headers, formulas in row 2 that fill their whole column):
+// Only standard spreadsheet functions are used (INDEX, MATCH, VLOOKUP, COUNTIF,
+// SUMPRODUCT…), one formula per row with fixed ranges. Google-only features such
+// as ARRAYFORMULA, MAP or open ranges like B2:B show #NAME? when a CSV is imported,
+// so they are deliberately avoided.
+//
+// Layout (row 1 = headers; rows 2…ROWS+1 = formulas):
 //   A        Email address
 //   B        Year (S4/S5/S6)
 //   C–N      the course in each column, in code order H I J K L A B C D E F G
@@ -10,55 +15,77 @@
 //   Q        Times submitted
 //   R        Other information
 //   S        Code (tidied)
-//   U–X      helper: newest response per pupil (Timestamp, Email, Code, Other)
-//   Z–AA     helper: lookup table (Key = version + column + code character, Course)
+//   U–X      helpers, one per response row: email, newest?, pupil number, source row
+//   Z–AA     lookup table (Key = version + column + code character, Course)
 
 const RESPONSES = "'Form responses 1'";
-const ROWS = 1500;   // rows in the tab, so results have room to fill in
+const ROWS = 1500;            // pupils shown, and form responses read (rows 2–1501)
+const LOOKUP_ROWS = 1000;     // room in Z:AA for course lists (several versions)
 
 const letter = n => { let s = ""; n++; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
 
 function buildSheet({ DATA, Code }) {
   const colIds = DATA.columns.map(c => c.id);
   const ALPHA = Code.ALPHABET;
+  const LAST = ROWS + 1;                       // last response row read
+  const R = RESPONSES;
 
   const visible = ["Email address", "Year", ...colIds, "Check", "Submitted", "Times submitted", "Other information", "Code"];
-  const col = name => letter(visible.indexOf(name));            // e.g. col("Check") → "O"
-  const first = letter(2), last = letter(2 + colIds.length - 1);  // C, N
-  const helper = ["Latest: Timestamp", "Latest: Email", "Latest: Code", "Latest: Other information"];
-  const H0 = visible.length + 1;                                  // leave one blank column (T)
-  const [hT, hE, hC, hO] = helper.map((_, i) => letter(H0 + i));  // U V W X
-  const L0 = H0 + helper.length + 1;                              // leave one blank column (Y)
+  const col = name => letter(visible.indexOf(name));
+  const helper = ["Response email", "Newest?", "Pupil no.", "Source row"];
+  const H0 = visible.length + 1;                                  // T left blank
+  const [hEmail, hNewest, hRank, hSrc] = helper.map((_, i) => letter(H0 + i));   // U V W X
+  const L0 = H0 + helper.length + 1;                              // Y left blank
   const [lK, lN] = [letter(L0), letter(L0 + 1)];                  // Z AA
+  const LOOK = `$${lK}$2:$${lN}$${LOOKUP_ROWS}`, KEYS = `$${lK}$2:$${lK}$${LOOKUP_ROWS}`;
 
   const lookup = [];
   DATA.columns.forEach(c => c.courses.forEach((course, i) => lookup.push([DATA.version + c.id + ALPHA[i + 1], course.name])));
 
-  const CHECK = `ARRAYFORMULA(LET(chars, "${ALPHA}", pos, SEQUENCE(14), prod, (2 - MOD(pos, 2)) * (FIND(MID(code, pos, 1), chars) - 1), MID(chars, MOD(36 - MOD(SUM(INT(prod / 36) + MOD(prod, 36)), 36), 36) + 1, 1)))`;
-  const C = col("Code"), K = col("Check");
-  const formulas = {
-    [`${hT}2`]: `=IFERROR(SORTN(SORT(FILTER(${RESPONSES}!A2:D, ${RESPONSES}!B2:B <> ""), 1, FALSE), 9^9, 2, 2, TRUE), "")`,
-    [`${C}2`]: `=ARRAYFORMULA(IF(${hE}2:${hE} = "", "", UPPER(REGEXREPLACE(TO_TEXT(${hC}2:${hC}), "[\\s-]", ""))))`,
-    [`${K}2`]: `=MAP(${C}2:${C}, LAMBDA(code, IF(code = "", "", IF(NOT(REGEXMATCH(code, "^[0-9A-Z]{15}$")), "Not a valid code", IF(${CHECK} <> RIGHT(code, 1), "Typing mistake", IF(COUNTIF(${lK}2:${lK}, LEFT(code, 1) & "*") = 0, "Unknown version", "OK"))))))`,
-    [`${col("Email address")}2`]: `=ARRAYFORMULA(IF(${hE}2:${hE} = "", "", ${hE}2:${hE}))`,
-    [`${col("Year")}2`]: `=ARRAYFORMULA(IF(${K}2:${K} = "OK", "S" & MID(${C}2:${C}, 2, 1), ""))`,
-    [`${first}2`]: `=ARRAYFORMULA(IF(${K}2:${K} <> "OK", "", IFERROR(VLOOKUP(LEFT(${C}2:${C}, 1) & ${first}1:${last}1 & MID(${C}2:${C}, SEQUENCE(1, ${colIds.length}, 3), 1), ${lK}2:${lN}, 2, FALSE), "")))`,
-    [`${col("Submitted")}2`]: `=ARRAYFORMULA(IF(${hE}2:${hE} = "", "", ${hT}2:${hT}))`,
-    [`${col("Times submitted")}2`]: `=MAP(${hE}2:${hE}, LAMBDA(email, IF(email = "", "", COUNTIF(${RESPONSES}!B2:B, email))))`,
-    [`${col("Other information")}2`]: `=ARRAYFORMULA(IF(${hE}2:${hE} = "", "", ${hO}2:${hO} & ""))`,
-  };
+  const S = col("Code"), O = col("Check"), E = col("Email address");
 
-  // Grid of cell values (strings); formulas start with "=".
+  /** Formulas for sheet row r (2…LAST). */
+  function rowFormulas(r) {
+    const code = `$${S}${r}`, src = `$${hSrc}${r}`;
+    // Check character (Luhn mod 36), same as Code.checkChar in the page.
+    const val = n => `(FIND(MID(${code}, ROW($1:$${n}), 1), "${ALPHA}") - 1)`;
+    const prod = `(2 - MOD(ROW($1:$14), 2)) * ${val(14)}`;
+    const check = `MID("${ALPHA}", MOD(36 - MOD(SUMPRODUCT(INT(${prod} / 36) + MOD(${prod}, 36)), 36), 36) + 1, 1)`;
+    const f = {
+      // helpers: look at form response row r
+      [hEmail]: `=INDEX(${R}!$B$1:$B$${LAST}, ROW()) & ""`,
+      [hNewest]: `=IF(${hEmail}${r} = "", "", IF(COUNTIF(${R}!$B${r + 1}:$B$${LAST + 1}, ${hEmail}${r}) = 0, 1, ""))`,
+      [hRank]: `=IF(${hNewest}${r} = 1, COUNT($${hNewest}$2:${hNewest}${r}), "")`,
+      [hSrc]: `=IFERROR(MATCH(ROW() - 1, $${hRank}$2:$${hRank}$${LAST}, 0) + 1, "")`,
+      // visible: pupil number r-1
+      [E]: `=IF(${src} = "", "", INDEX(${R}!$B$1:$B$${LAST}, ${src}))`,
+      [S]: `=IF(${src} = "", "", UPPER(SUBSTITUTE(SUBSTITUTE(TRIM(INDEX(${R}!$C$1:$C$${LAST}, ${src}) & ""), " ", ""), "-", "")))`,
+      [O]: `=IF(${code} = "", "", IF(LEN(${code}) <> 15, "Not a valid code", IF(SUMPRODUCT(--ISERROR(FIND(MID(${code}, ROW($1:$15), 1), "${ALPHA}"))) > 0, "Not a valid code", IF(${check} <> RIGHT(${code}, 1), "Typing mistake", IF(COUNTIF(${KEYS}, LEFT(${code}, 1) & "*") = 0, "Unknown version", "OK")))))`,
+      [col("Year")]: `=IF($${O}${r} = "OK", "S" & MID(${code}, 2, 1), "")`,
+      [col("Submitted")]: `=IF(${src} = "", "", INDEX(${R}!$A$1:$A$${LAST}, ${src}))`,
+      [col("Times submitted")]: `=IF(${src} = "", "", COUNTIF(${R}!$B$2:$B$${LAST}, $${E}${r}))`,
+      [col("Other information")]: `=IF(${src} = "", "", INDEX(${R}!$D$1:$D$${LAST}, ${src}) & "")`,
+    };
+    colIds.forEach((id, i) => {
+      const c = letter(2 + i);
+      f[c] = `=IF($${O}${r} <> "OK", "", IFERROR(VLOOKUP(LEFT(${code}, 1) & ${c}$1 & MID(${code}, ${3 + i}, 1), ${LOOK}, 2, FALSE), ""))`;
+    });
+    return f;
+  }
+
   const width = L0 + 2;
-  const grid = Array.from({ length: ROWS }, () => Array(width).fill(""));
+  const grid = Array.from({ length: LAST }, () => Array(width).fill(""));
+  const colIndex = l => { let c = 0; for (const ch of l) c = c * 26 + ch.charCodeAt(0) - 64; return c - 1; };
   visible.forEach((h, i) => { grid[0][i] = h; });
   helper.forEach((h, i) => { grid[0][H0 + i] = h; });
   grid[0][L0] = "Key"; grid[0][L0 + 1] = "Course";
+  for (let r = 2; r <= LAST; r++) for (const [c, f] of Object.entries(rowFormulas(r))) grid[r - 1][colIndex(c)] = f;
   lookup.forEach(([k, n], i) => { grid[i + 1][L0] = k; grid[i + 1][L0 + 1] = n; });
-  const index = ref => { const m = ref.match(/^([A-Z]+)(\d+)$/); let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return [Number(m[2]) - 1, c - 1]; };
-  for (const [ref, f] of Object.entries(formulas)) { const [r, c] = index(ref); grid[r][c] = f; }
 
-  return { visible, helper, lookup, formulas, grid, layout: { first, last, code: C, check: K, helper: [hT, hE, hC, hO], lookup: [lK, lN] } };
+  return {
+    visible, helper, lookup, grid, rowFormulas, formulas: rowFormulas(2),
+    layout: { first: letter(2), last: letter(1 + colIds.length), code: S, check: O, helper: [hEmail, hNewest, hRank, hSrc], lookup: [lK, lN] },
+  };
 }
 
 const csvCell = v => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
@@ -77,4 +104,4 @@ function testCodes({ DATA, Code }) {
   });
 }
 
-module.exports = { buildSheet, toCSV, testCodes, ROWS, RESPONSES };
+module.exports = { buildSheet, toCSV, testCodes, ROWS, RESPONSES, letter };

@@ -222,7 +222,12 @@ are in `docs/sheet-setup.md`. The form's columns are A Timestamp, B Email
 address, C Submit your code here, and D Other information (Optional).
 
 **Choices tab** (formulas only, no Apps Script)
-- One row per pupil, keeping only their newest submission (`SORTN` by email).
+- One row per pupil, keeping only their newest submission.
+- Uses only standard functions (INDEX, MATCH, VLOOKUP, COUNTIF, SUMPRODUCT),
+  one formula per row with fixed ranges. Google-only features such as
+  `ARRAYFORMULA`, `MAP` and open ranges show `#NAME?` after a CSV import.
+- `tests/eval_sheet.py` recalculates the file in LibreOffice against real form
+  responses as part of the test suite.
 - Columns: Email, Year, then the course in each column H I J K L A B C D E F G.
   After those come Check (validates the check character), Submitted, Times
   submitted, Other information and Code.
