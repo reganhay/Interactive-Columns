@@ -192,9 +192,9 @@ const DATA = {
   will correct names later.
 - The `(x2)` note on N5 Biology in column E only means there will be two
   classes, so the builder strips it from the displayed name.
-- A hidden **admin view** (`?admin`) exports the full lookup table
-  (`version | column | char | course`) as tab-separated text. Staff paste it
-  into the Sheet's `Lookup` tab, which keeps the Sheet in step with the HTML.
+- `node tools/make_sheet.js` regenerates the spreadsheet file
+  (`sheet/Choices.csv`) from this data, so the Sheet stays in step with the
+  page.
 
 ---
 
@@ -215,21 +215,20 @@ script keeps these when it regenerates the data. To switch to a different
 form, get its pre-filled link (⋮ → Get pre-filled link) and update both
 values.
 
-**Sheet (step 6):** full instructions are in `docs/sheet-setup.md`. The
-formulas, lookup table and test codes are also on the staff page at
-`https://timetable.reganhay.com/?admin`, with Copy buttons. The form's
-columns are A Timestamp, B Email address, C Submit your code here, and D Other
-information (Optional).
+**Sheet (step 6):** `sheet/Choices.csv` is imported once into the response
+spreadsheet (File → Import → Insert new sheet(s), with "Convert text to
+numbers, dates, and formulas" ticked). It adds a **Choices** tab. Full steps
+are in `docs/sheet-setup.md`. The form's columns are A Timestamp, B Email
+address, C Submit your code here, and D Other information (Optional).
 
-**Sheet design** (formulas only, no Apps Script)
-- `Form responses 1`: filled by the form.
-- `Lookup`: pasted from the admin export.
-- `Choices`: one row per pupil. A single `ARRAYFORMULA`/`MAP` per column turns
-  each code character into a course name using `MID` and `XLOOKUP`. It also
-  shows the year group, a check-character validity flag and the timestamp.
-  Only each pupil's **latest** submission is kept (`SORTN`/`UNIQUE` by email).
-- Optional `Numbers` tab: a count of pupils per course per column, for class
-  planning.
+**Choices tab** (formulas only, no Apps Script)
+- One row per pupil, keeping only their newest submission (`SORTN` by email).
+- Columns: Email, Year, then the course in each column H I J K L A B C D E F G.
+  After those come Check (validates the check character), Submitted, Times
+  submitted, Other information and Code.
+- The course list it decodes with sits in hidden helper columns of the same
+  tab. When the course list changes version, new rows are added below the old
+  ones, so older codes still decode.
 
 ---
 
@@ -244,7 +243,7 @@ We'll build one step at a time, and you review after each step.
 | 3 | **Builder UI:** year picker, 32-period timetable grid, column cards with course pickers, live status bar, greyed-out clashes. Works on phones and Chromebooks. | working page |
 | 4 | **Code:** encode and decode, check character, copy button, and round-trip tests. | code panel |
 | 5 | **Form link:** you create the form and share its pre-filled link; I wire up the Submit button. | live submit |
-| 6 | **Sheet:** admin export, `Lookup` tab and `Choices` formulas (optional `Numbers`), with step-by-step setup instructions. | `docs/sheet-setup.md` |
+| 6 | **Sheet:** a ready-made **Choices** tab (`sheet/Choices.csv`) with all the formulas and the course list. It's imported once into the response spreadsheet. | `sheet/Choices.csv`, `docs/sheet-setup.md` |
 | 7 | **Embed and test:** Google Sites embed, testing inside the Sites iframe (pop-up and new-tab behaviour), and a final check on a real device. | deployed |
 
 ---
