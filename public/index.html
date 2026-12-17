@@ -3,17 +3,174 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Timetable</title>
+  <title>Subject choice builder</title>
   <style>
-    body { font-family: system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; background: #f6f7f9; color: #222; }
-    main { text-align: center; }
+    :root {
+      --bg: #f6f7f9; --card: #ffffff; --ink: #1d2430; --muted: #5b6575; --line: #d7dce4;
+      --higher: #3b5bdb; --higher-soft: #e7ecff; --n5: #0c8a7a; --n5-soft: #dff5f1;
+      --core: #8a94a6; --core-soft: #eceff3; --study: #b7791f; --study-soft: #fff4dc;
+      --bad: #c92a2a; --bad-soft: #ffe8e8; --good: #2b8a3e; --good-soft: #e6f6ea;
+      --radius: 10px; --cell: 30px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink);
+      font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 1180px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 1.45rem; margin: 0 0 4px; }
+    h2 { font-size: 1.05rem; margin: 0 0 10px; }
+    p { margin: 0 0 8px; }
+    .muted { color: var(--muted); }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #f59f00; outline-offset: 2px; }
+
+    /* Year picker */
+    .years { display: flex; flex-wrap: wrap; gap: 8px; }
+    .years button { border: 2px solid var(--line); background: var(--card); border-radius: 999px; padding: 8px 16px; }
+    .years button[aria-pressed="true"] { border-color: var(--higher); background: var(--higher-soft); font-weight: 600; }
+    .years small { color: var(--muted); font-weight: 400; }
+
+    /* Layout: timetable + side panel */
+    .builder { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+    .builder > .card { margin: 0; }
+    .side { position: sticky; top: 12px; display: grid; gap: 16px; }
+    /* Narrow screens: one column, with the status box moved above the timetable. */
+    @media (max-width: 900px) { .builder { grid-template-columns: 1fr; } .side { display: contents; } #status { order: -1; } }
+
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; color: var(--muted); margin-bottom: 12px; }
+    .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; background: var(--sw); border: 1px solid var(--bd, transparent); }
+
+    /* Timetable grid. Horizontal on wide screens (periods left→right), vertical on narrow (periods top→bottom).
+       Items set --a (first track), --b (end track, exclusive) and --lane. */
+    .grid { display: grid; gap: 3px; grid-template-columns: 92px repeat(32, minmax(0, 1fr));
+      grid-auto-rows: minmax(62px, auto); grid-template-rows: 24px; overflow-x: auto; }
+    .grid > * { grid-column: var(--a) / var(--b); grid-row: var(--lane); min-width: 0; }
+    /* Single-period core cells are narrow on wide screens, so their text runs vertically. */
+    .grid .coreblock, .grid .week.core { writing-mode: vertical-rl; align-items: center; justify-content: center; white-space: nowrap; padding: 4px 0; }
+    .lane-head { font-size: .8rem; font-weight: 600; color: var(--muted); display: flex; align-items: center; line-height: 1.2; }
+    .pnum { font-size: .72rem; color: var(--muted); text-align: center; align-self: end; }
+    @media (max-width: 700px) {
+      .grid { grid-template-columns: 26px repeat(var(--lanes), minmax(0, 1fr)); grid-template-rows: 34px;
+        grid-auto-rows: 24px; grid-auto-flow: row; }
+      .grid > * { grid-row: var(--a) / var(--b); grid-column: var(--lane); }
+      .lane-head { justify-content: center; text-align: center; font-size: .72rem; }
+      .pnum { align-self: center; }
+      .grid .coreblock, .grid .week.core { writing-mode: horizontal-tb; padding: 2px 6px; }
+    }
+
+    .block { border-radius: 8px; border: 2px dashed var(--c); background: var(--card); padding: 4px 6px; text-align: left;
+      display: flex; flex-direction: column; justify-content: flex-start; overflow: hidden; font-size: .8rem; line-height: 1.2; }
+    .block.higher { --c: var(--higher); --soft: var(--higher-soft); }
+    .block.n5 { --c: var(--n5); --soft: var(--n5-soft); }
+    .block .id { font-weight: 700; color: var(--c); font-size: .95rem; }
+    .block .what { overflow-wrap: anywhere; }
+    .block:hover { background: var(--soft); }
+    .block.chosen { border-style: solid; background: var(--c); color: #fff; }
+    .block.chosen .id { color: #fff; }
+    .block.blocked { border-style: dotted; border-color: var(--line); color: var(--muted);
+      background: repeating-linear-gradient(135deg, var(--card) 0 6px, var(--core-soft) 6px 12px); }
+    .block.blocked .id { color: var(--muted); }
+    .block.coreblock { border: 1px solid var(--line); background: var(--core-soft); color: var(--muted); cursor: default; }
+    .block.clash { border-color: var(--bad); }
+
+    .week { border-radius: 6px; font-size: .72rem; display: flex; align-items: center; justify-content: center;
+      text-align: center; overflow: hidden; padding: 2px; line-height: 1.1; overflow-wrap: anywhere; }
+    .week.course.higher { background: var(--higher); color: #fff; }
+    .week.course.n5 { background: var(--n5); color: #fff; }
+    .week.core { background: var(--core-soft); color: var(--muted); }
+    .week.gap { background: repeating-linear-gradient(135deg, var(--study-soft) 0 6px, #ffe9b8 6px 12px); color: var(--study); font-weight: 600; }
+    .week.empty { background: var(--card); border: 1px dashed var(--line); color: var(--muted); }
+    .week.clash { background: var(--bad); color: #fff; }
+    @media (max-width: 700px) { .block { font-size: .74rem; } .block .id { font-size: .85rem; } }
+
+    /* Side panel */
+    .status { border-left: 5px solid var(--line); }
+    .status.good { border-color: var(--good); background: var(--good-soft); }
+    .status.warn { border-color: var(--study); background: var(--study-soft); }
+    .status.bad { border-color: var(--bad); background: var(--bad-soft); }
+    .meter { height: 10px; background: var(--core-soft); border-radius: 99px; overflow: hidden; margin: 8px 0; }
+    .meter > div { height: 100%; background: var(--n5); width: var(--w); transition: width .2s; }
+    .status ul { margin: 6px 0 0; padding-left: 18px; }
+    .choices { list-style: none; margin: 0; padding: 0; }
+    .choices li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+    .choices li:last-child { border-bottom: 0; }
+    .tag { flex: none; width: 26px; height: 26px; border-radius: 6px; color: #fff; display: grid; place-items: center; font-weight: 700; font-size: .85rem; }
+    .tag.higher { background: var(--higher); } .tag.n5 { background: var(--n5); } .tag.study { background: var(--study); }
+    .choices .name { flex: 1; min-width: 0; }
+    .choices small { display: block; color: var(--muted); }
+    .x { border: 0; background: none; font-size: 1.2rem; line-height: 1; padding: 4px 6px; color: var(--muted); border-radius: 6px; }
+    .x:hover { background: var(--core-soft); color: var(--bad); }
+    .primary { width: 100%; border: 0; border-radius: 8px; padding: 12px; background: var(--higher); color: #fff; font-weight: 600; }
+    .primary:disabled { background: var(--core); cursor: not-allowed; }
+    .link { border: 0; background: none; color: var(--higher); text-decoration: underline; padding: 0; }
+
+    /* Course picker dialog */
+    dialog { border: 0; border-radius: 14px; padding: 0; width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 40px); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+    dialog::backdrop { background: rgba(20, 25, 35, .45); }
+    .dlg-head { padding: 16px 16px 8px; border-bottom: 1px solid var(--line); }
+    .dlg-body { padding: 12px 16px; overflow-y: auto; max-height: 60vh; }
+    .dlg-foot { padding: 10px 16px 16px; display: flex; gap: 8px; justify-content: space-between; border-top: 1px solid var(--line); }
+    .notice { background: var(--study-soft); border-radius: 8px; padding: 8px 10px; font-size: .88rem; margin-top: 8px; }
+    .courses { display: grid; gap: 6px; }
+    .courses button { text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 9px 12px; }
+    .courses button:hover:not(:disabled) { border-color: var(--c); background: var(--soft); }
+    .courses button[aria-pressed="true"] { border: 2px solid var(--c); background: var(--soft); font-weight: 600; }
+    .courses button:disabled { color: var(--muted); background: var(--core-soft); cursor: not-allowed; }
+    .courses small { display: block; font-weight: 400; color: var(--muted); }
+    .badge { display: inline-block; font-size: .7rem; font-weight: 600; background: var(--study-soft); color: var(--study); border-radius: 4px; padding: 0 5px; margin-left: 4px; }
+    .btn { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 8px 14px; }
+    .btn.danger { color: var(--bad); }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   </style>
 </head>
 <body>
   <main>
-    <h1>Timetable</h1>
-    <p>Coming soon.</p>
+    <h1>Build your timetable</h1>
+    <p class="muted">Choose a course in each column to fill your week. Highers take 6 periods and National 5 courses take 4, so some columns block others.</p>
+
+    <section class="card" aria-labelledby="year-h">
+      <h2 id="year-h">1. Which year are you in now?</h2>
+      <div class="years" id="years" role="group" aria-labelledby="year-h"></div>
+    </section>
+
+    <div id="builder" hidden>
+      <div class="builder">
+        <section class="card" aria-labelledby="tt-h">
+          <h2 id="tt-h">2. Pick your columns</h2>
+          <p class="muted" id="tt-help"></p>
+          <div class="legend" id="legend"></div>
+          <div class="grid" id="grid"></div>
+        </section>
+
+        <aside class="side">
+          <section class="card status" id="status" aria-live="polite"></section>
+          <section class="card" aria-labelledby="ch-h">
+            <h2 id="ch-h">Your choices</h2>
+            <ul class="choices" id="choices"></ul>
+          </section>
+          <section class="card" aria-labelledby="code-h">
+            <h2 id="code-h">3. Get your code</h2>
+            <button class="primary" id="get-code" disabled>Get my code</button>
+            <p class="muted" id="code-note" style="margin-top:8px;font-size:.85rem"></p>
+          </section>
+        </aside>
+      </div>
+    </div>
   </main>
+
+  <dialog id="picker" aria-labelledby="pk-title">
+    <div class="dlg-head">
+      <h2 id="pk-title"></h2>
+      <p class="muted" id="pk-sub" style="margin:0"></p>
+      <div class="notice" id="pk-notice" hidden></div>
+    </div>
+    <div class="dlg-body"><div class="courses" id="pk-courses"></div></div>
+    <div class="dlg-foot">
+      <button class="btn danger" id="pk-clear">Leave empty</button>
+      <button class="btn" id="pk-close">Cancel</button>
+    </div>
+  </dialog>
+
   <script>
 /* DATA:START — edit course data here, or regenerate with tools/xlsx_to_data.py.
    Course order sets the choice code: add new courses at the END of a column,
@@ -416,6 +573,254 @@ const Rules = (() => {
   return { YEARS, TOTAL_PERIODS, subjectOf, formatPeriods, columnsFor, coursesFor, corePeriods, evaluate, options };
 })();
 /* RULES:END */
+
+/* APP:START — page behaviour. Uses DATA and Rules above. */
+(() => {
+  const YEAR_GROUPS = [
+    { now: "S3", target: "S4" },
+    { now: "S4", target: "S5" },
+    { now: "S5", target: "S6" },
+  ];
+  const STORE = "interactive-columns";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const levelClass = level => (level === "Higher" ? "higher" : "n5");
+  const levelName = level => (level === "Higher" ? "Higher" : "National 5");
+  const span = ([a, b]) => `periods ${a}–${b}`;
+
+  const state = { year: null, sel: {} };
+
+  // ---------- saving progress in this browser (best effort) ----------
+  function save() {
+    try { localStorage.setItem(STORE, JSON.stringify({ v: DATA.version, ...state })); } catch (e) { /* storage blocked */ }
+  }
+  function restore() {
+    try {
+      const s = JSON.parse(localStorage.getItem(STORE) || "null");
+      if (s && s.v === DATA.version && Rules.YEARS[s.year]) { state.year = s.year; state.sel = s.sel || {}; }
+    } catch (e) { /* storage blocked or corrupt */ }
+  }
+
+  // ---------- helpers ----------
+  const courseName = (colId, index) => DATA.columns.find(c => c.id === colId).courses[index - 1].name;
+
+  /** Drop any choices not allowed for the current year (e.g. Highers when switching to S4). */
+  function pruneForYear() {
+    const allowed = Rules.columnsFor(state.year).map(c => c.id);
+    for (const [col, index] of Object.entries(state.sel)) {
+      if (!allowed.includes(col) || !Rules.coursesFor(state.year, col).some(c => c.index === index)) delete state.sel[col];
+    }
+  }
+
+  /** Merge consecutive periods with the same content into runs for the "Your week" lane. */
+  function weekRuns(result, studyPeriods) {
+    const runs = [];
+    result.slots.forEach(s => {
+      let key, label, cls;
+      if (s.kind === "course") {
+        const col = DATA.columns.find(c => c.id === s.entries[0].column);
+        key = "c" + col.id; label = s.entries[0].name; cls = "course " + levelClass(col.level);
+      } else if (s.kind === "core") { key = "core" + s.name; label = s.name; cls = "core"; }
+      else if (s.kind === "clash") { key = "clash"; label = "Clash"; cls = "clash"; }
+      else if (studyPeriods.includes(s.period)) { key = "study"; label = "Study"; cls = "gap"; }
+      else { key = "empty"; label = ""; cls = "empty"; }
+      const last = runs[runs.length - 1];
+      if (last && last.key === key) last.end = s.period;
+      else runs.push({ key, label, cls, start: s.period, end: s.period });
+    });
+    return runs;
+  }
+
+  // ---------- rendering ----------
+  function renderYears() {
+    $("years").innerHTML = YEAR_GROUPS.map(y =>
+      `<button type="button" data-year="${y.target}" aria-pressed="${state.year === y.target}">
+         ${y.now} <small>→ choosing for ${y.target}</small></button>`).join("");
+  }
+
+  function render() {
+    renderYears();
+    $("builder").hidden = !state.year;
+    if (!state.year) return;
+
+    const year = state.year;
+    const result = Rules.evaluate(year, state.sel);
+    const opts = Rules.options(year, state.sel);
+    const senior = year !== "S4";
+    const studyPeriods = result.valid ? result.gaps : opts.unavoidableGaps;
+
+    $("tt-help").textContent = senior
+      ? "Tap a column to choose a course. Highers are in blue and National 5 courses in green. You can leave up to 4 periods as study periods. SE and the S5/6 meeting are already in your timetable."
+      : "Tap each column A–G to choose a course. You need a course in every column. PE, SE and RMPS are already in your timetable.";
+
+    $("legend").innerHTML = [
+      senior && ["Higher (6 periods)", "var(--higher)"],
+      ["National 5 (4 periods)", "var(--n5)"],
+      senior && ["Study period", "var(--study-soft)", "var(--study)"],
+      ["Core", "var(--core-soft)", "var(--line)"],
+      ["Blocked by a clash", "var(--core-soft)", "var(--muted)"],
+    ].filter(Boolean).map(([t, sw, bd]) => `<span style="--sw:${sw};--bd:${bd || "transparent"}">${t}</span>`).join("");
+
+    // Lanes: label column/row is lane 1.
+    const lanes = senior ? ["Higher", "N5", "week"] : ["N5", "week"];
+    const laneNo = name => lanes.indexOf(name) + 2;
+    const pos = (a, b, lane) => `style="--a:${a + 1};--b:${b + 2};--lane:${lane}"`;
+    const grid = $("grid");
+    grid.style.setProperty("--lanes", lanes.length);
+
+    let html = `<div class="lane-head" style="--a:1;--b:2;--lane:1"><span class="sr-only">Period</span></div>`;
+    for (let p = 1; p <= Rules.TOTAL_PERIODS; p++) html += `<div class="pnum" ${pos(p, p, 1)} aria-hidden="true">${p}</div>`;
+    const heads = { Higher: "Higher", N5: "National 5", week: "Your week" };
+    lanes.forEach(l => { html += `<div class="lane-head" style="--a:1;--b:2;--lane:${laneNo(l)}">${heads[l]}</div>`; });
+
+    // Option columns.
+    opts.columns.forEach(c => {
+      const chosen = c.selected ? courseName(c.id, c.selected) : "";
+      const blocked = !chosen && c.clashesWith.length > 0;
+      const clash = result.problems.some(p => p.type === "clash" && p.columns.includes(c.id));
+      const what = chosen || (blocked ? `Blocked by ${c.clashesWith.join(", ")}` : "Choose…");
+      const label = `Column ${c.id}, ${levelName(c.level)}, ${span(c.periods)}: ${what}`;
+      html += `<button type="button" class="block ${levelClass(c.level)}${chosen ? " chosen" : ""}${blocked ? " blocked" : ""}${clash ? " clash" : ""}"
+        data-col="${c.id}" ${pos(c.periods[0], c.periods[1], laneNo(c.level))} aria-label="${esc(label)}">
+        <span class="id">${c.id}</span><span class="what">${esc(what)}</span></button>`;
+    });
+
+    // Core periods in the option lanes (merged runs of the same name).
+    const coreRuns = [];
+    Rules.corePeriods(year).forEach(({ period, name }) => {
+      const last = coreRuns[coreRuns.length - 1];
+      if (last && last.name === name && last.end === period - 1) last.end = period; else coreRuns.push({ name, start: period, end: period });
+    });
+    lanes.filter(l => l !== "week").forEach(l => coreRuns.forEach(r => {
+      html += `<div class="block coreblock" ${pos(r.start, r.end, laneNo(l))} aria-hidden="true"><span class="what">${esc(r.name)}</span></div>`;
+    }));
+
+    // Your week.
+    weekRuns(result, studyPeriods).forEach(r => {
+      html += `<div class="week ${r.cls}" ${pos(r.start, r.end, laneNo("week"))} title="Periods ${r.start}–${r.end}">${esc(r.label)}</div>`;
+    });
+    grid.innerHTML = html;
+
+    renderStatus(result, opts);
+    renderChoices(result);
+    $("get-code").disabled = !result.valid;
+    $("code-note").textContent = result.valid ? "" : "This unlocks when your timetable is complete.";
+    save();
+  }
+
+  function renderStatus(result, opts) {
+    const year = state.year;
+    const choosable = Rules.TOTAL_PERIODS - Rules.corePeriods(year).length;
+    const filled = result.slots.filter(s => s.kind === "course").length;
+    const el = $("status");
+    let cls = "", title, body = "";
+
+    const hard = result.problems.filter(p => p.type !== "gaps");
+    if (hard.length) {
+      cls = "bad"; title = "Something needs fixing";
+      body = `<ul>${hard.map(p => `<li>${esc(p.message)}</li>`).join("")}</ul>`;
+    } else if (result.valid) {
+      cls = "good"; title = "Your timetable works!";
+      if (result.gaps.length) {
+        body = `<p>It includes ${result.gaps.length} study periods (periods ${Rules.formatPeriods(result.gaps)}).</p>`;
+        const fillers = opts.columns.filter(c => !c.selected && !c.clashesWith.length && result.gaps.some(g => g >= c.periods[0] && g <= c.periods[1]));
+        if (fillers.length) body += `<p class="muted">You could still add column ${fillers.map(c => c.id).join(" or ")} instead of having study periods.</p>`;
+      }
+    } else if (opts.stuck) {
+      cls = "bad"; title = "These choices can't make a full week";
+      body = `<p>Periods ${Rules.formatPeriods(opts.unavoidableGaps)} can't be filled any more. That's ${opts.unavoidableGaps.length} free periods, and the most allowed is ${result.maxGaps}.</p>
+              <p>Change a column next to those periods.</p>`;
+    } else if (filled === 0) {
+      title = "Let's get started";
+      body = `<p>Tap any column in the timetable to choose a course.</p>`;
+    } else {
+      cls = opts.unavoidableGaps.length ? "warn" : ""; title = "Keep going";
+      body = year === "S4"
+        ? `<p>${Object.keys(state.sel).length} of 7 columns chosen.</p>`
+        : `<p>${filled} of ${choosable} periods filled.${opts.unavoidableGaps.length ? ` Periods ${Rules.formatPeriods(opts.unavoidableGaps)} will be study periods.` : ""}</p>`;
+    }
+    const pct = Math.round((filled / choosable) * 100);
+    el.className = `card status ${cls}`;
+    el.innerHTML = `<h2>${title}</h2><div class="meter" aria-hidden="true"><div style="--w:${pct}%"></div></div>${body}`;
+  }
+
+  function renderChoices(result) {
+    const cols = DATA.columns.filter(c => state.sel[c.id]).sort((a, b) => a.periods[0] - b.periods[0] || (a.level === "Higher" ? -1 : 1));
+    let html = cols.map(c => `<li><span class="tag ${levelClass(c.level)}">${c.id}</span>
+      <span class="name">${esc(courseName(c.id, state.sel[c.id]))}<small>${levelName(c.level)} · ${span(c.periods)}</small></span>
+      <button type="button" class="x" data-remove="${c.id}" aria-label="Remove column ${c.id}">×</button></li>`).join("");
+    if (result.valid && result.gaps.length) {
+      html += `<li><span class="tag study">S</span><span class="name">Study<small>periods ${Rules.formatPeriods(result.gaps)}</small></span></li>`;
+    }
+    $("choices").innerHTML = html || `<li class="muted">Nothing chosen yet.</li>`;
+  }
+
+  // ---------- course picker ----------
+  let picking = null;
+
+  function openPicker(colId) {
+    picking = colId;
+    const col = DATA.columns.find(c => c.id === colId);
+    const clashing = Rules.options(state.year, state.sel).columns.find(c => c.id === colId).clashesWith;
+    // Courses are offered as if the clashing columns were already removed.
+    const base = { ...state.sel };
+    clashing.forEach(id => delete base[id]);
+    delete base[colId];
+    const courses = Rules.options(state.year, base).columns.find(c => c.id === colId).courses;
+    const current = state.sel[colId];
+
+    $("pk-title").textContent = `Column ${colId} · ${levelName(col.level)}`;
+    $("pk-sub").textContent = `${span(col.periods)} (${col.periods[1] - col.periods[0] + 1} periods a week). Choose one course.`;
+    const notice = $("pk-notice");
+    notice.hidden = !clashing.length;
+    notice.textContent = clashing.length
+      ? `Column ${colId} is on at the same time as ${clashing.map(id => `column ${id} (${courseName(id, state.sel[id])})`).join(" and ")}. Choosing a course here will remove ${clashing.length > 1 ? "them" : "it"}.`
+      : "";
+    $("pk-courses").style.cssText = `--c:var(--${levelClass(col.level)});--soft:var(--${levelClass(col.level)}-soft)`;
+    $("pk-courses").innerHTML = courses.map(c => `<button type="button" data-index="${c.index}" aria-pressed="${c.index === current}" ${c.disabled ? "disabled" : ""}>
+        ${esc(c.name)}${c.seniorOnly ? `<span class="badge">S5/6 only</span>` : ""}${c.reason ? `<small>${esc(c.reason)}</small>` : ""}</button>`).join("");
+    $("pk-clear").hidden = !current;
+    $("picker").showModal();
+  }
+
+  function choose(index) {
+    const clashing = Rules.options(state.year, state.sel).columns.find(c => c.id === picking).clashesWith;
+    clashing.forEach(id => delete state.sel[id]);
+    state.sel[picking] = index;
+    $("picker").close();
+    render();
+  }
+
+  // ---------- events ----------
+  $("years").addEventListener("click", e => {
+    const b = e.target.closest("button[data-year]");
+    if (!b) return;
+    state.year = b.dataset.year;
+    pruneForYear();
+    render();
+  });
+  $("grid").addEventListener("click", e => {
+    const b = e.target.closest("button[data-col]");
+    if (b) openPicker(b.dataset.col);
+  });
+  $("choices").addEventListener("click", e => {
+    const b = e.target.closest("button[data-remove]");
+    if (b) { delete state.sel[b.dataset.remove]; render(); }
+  });
+  $("pk-courses").addEventListener("click", e => {
+    const b = e.target.closest("button[data-index]");
+    if (b && !b.disabled) choose(Number(b.dataset.index));
+  });
+  $("pk-clear").addEventListener("click", () => { delete state.sel[picking]; $("picker").close(); render(); });
+  $("pk-close").addEventListener("click", () => $("picker").close());
+  $("picker").addEventListener("click", e => { if (e.target === $("picker")) $("picker").close(); });
+  $("get-code").addEventListener("click", () => { $("code-note").textContent = "Your code will appear here (coming in step 4)."; });
+
+  restore();
+  if (state.year) pruneForYear();
+  render();
+})();
+/* APP:END */
   </script>
 </body>
 </html>
