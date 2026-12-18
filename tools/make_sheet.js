@@ -118,7 +118,8 @@ After a change:
 ## Pupil Choices tab
 
 \`sheet/Pupil Choices.csv\` adds a **Pupil Choices** tab. It lists every pupil
-on the **Pull Through Info** tab (except S1 and S2) next to their choices
+on the **Pull Through Info** tab in S3, S4 or S5 (the year groups making
+choices) next to their choices
 from the **Choices** tab, matched by email address. Capital letters in the
 email don't matter. Rows are grouped in this order:
 
@@ -164,9 +165,10 @@ Pupil Choices.
 | Year: S4 pupil chose S6 | The year they chose for isn't the year after their Year/Stage. |
 | No email on Pull Through Info | This pupil can't be matched until an email is added. |
 | Email not on Pull Through Info | A **No match** row: nobody on Pull Through Info has this email. |
-| Email is on Pull Through Info as S2 | A **No match** row: the email belongs to an S1 or S2 pupil, who isn't listed. |
+| Email is on Pull Through Info as S6 | A **No match** row: the email belongs to an S1, S2 or S6 pupil, who isn't listed. |
 
-The year check reads Year/Stage as S1, S2, S3… (or 1, 2, 3…).
+Year/Stage is read as S1, S2, S3… (or 1, 2, 3…). A pupil whose Year/Stage
+can't be read is listed, so they aren't missed.
 
 ## Limits
 

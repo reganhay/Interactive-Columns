@@ -1,5 +1,5 @@
 // Builds the "Pupil Choices" tab: every pupil on the "Pull Through Info" tab
-// (apart from S1 and S2) joined to their row on the "Choices" tab by email.
+// in S3, S4 or S5 (the year groups making choices) joined to their row on the "Choices" tab by email.
 // Used by tools/make_sheet.js (writes "sheet/Pupil Choices.csv") and the tests.
 //
 // Same rules as tools/sheet.js: standard functions only, one formula per row,
@@ -23,6 +23,7 @@ const { buildSheet, ROWS: CHOICE_ROWS, letter } = require("./sheet");
 const PTI = "'Pull Through Info'";
 const CHOICES = "Choices";
 const ROWS = 2000;   // Pull Through Info rows read (2–2001), and rows shown here
+const SKIP_STAGES = [1, 2, 6];   // year groups not making choices, left out
 
 // Pull Through Info columns, as they are in that tab.
 const PTI_COLS = { "Candidate Number": "A", "Known As": "B", "Surname": "C", "Year/Stage": "D", "Reg. Class": "E", "Pupil's email address": "F", "SIMD Band": "G" };
@@ -40,12 +41,12 @@ function buildPupilSheet(ctx) {
 
   const S0 = visible.length + 1;                                       // AB blank, summary AC:AD
   const [sLabel, sVal] = [letter(S0), letter(S0 + 1)];
-  const summary = ["Summary", "Pupils (not S1/S2)", "Submitted", "Not submitted", "No match", "Flagged", "Rows left"];
+  const summary = ["Summary", "Pupils (S3–S5)", "Submitted", "Not submitted", "No match", "Flagged", "Rows left"];
   const sum = label => `$${sVal}$${summary.indexOf(label) + 1}`;
 
-  const helper = ["PTI email", "PTI stage no.", "Pupil?", "Choices row", "Order",   // one per Pull Through Info row
+  const helper = ["Pull Through email", "Pull Through stage no.", "Making choices?", "Choices row", "Order",   // one per Pull Through Info row
     "Choices email", "No match?", "No-match no.",                                   // one per Choices row
-    "Source PTI row", "Source Choices row"];                                        // one per row of this tab
+    "Shows Pull Through row", "Shows Choices row"];                                      // one per row of this tab
   const H0 = S0 + 3;                                                   // AE blank
   const h = Object.fromEntries(helper.map((n, i) => [n, letter(H0 + i)]));
   const [pEmail, pStage, pIn, pCh, pPos, cEmail, cUn, cPos, oPti, oCh] = helper.map(n => h[n]);
@@ -60,7 +61,7 @@ function buildPupilSheet(ctx) {
     // Helpers for Pull Through Info row r.
     f[pEmail] = `=TRIM(INDEX(${pti("Pupil's email address")}, ROW()) & "")`;
     f[pStage] = `=IFERROR(VALUE(SUBSTITUTE(UPPER(TRIM(INDEX(${pti("Year/Stage")}, ROW()) & "")), "S", "")), "")`;
-    f[pIn] = `=IF(LEN(INDEX(${pti("Candidate Number")}, ROW()) & INDEX(${pti("Known As")}, ROW()) & INDEX(${pti("Surname")}, ROW()) & ${pEmail}${r}) = 0, "", IF(OR(${pStage}${r} = 1, ${pStage}${r} = 2), "", 1))`;
+    f[pIn] = `=IF(LEN(INDEX(${pti("Candidate Number")}, ROW()) & INDEX(${pti("Known As")}, ROW()) & INDEX(${pti("Surname")}, ROW()) & ${pEmail}${r}) = 0, "", IF(OR(${SKIP_STAGES.map(n => `${pStage}${r} = ${n}`).join(", ")}), "", 1))`;
     f[pCh] = `=IF(OR(${pIn}${r} <> 1, ${pEmail}${r} = ""), "", IFERROR(MATCH(${pEmail}${r}, ${ch("Email address")}, 0), ""))`;
     f[pPos] = `=IF(${pIn}${r} <> 1, "", IF(${pCh}${r} <> "", COUNT($${pCh}$2:${pCh}${r}), ${sum("Submitted")} + COUNT($${pIn}$2:${pIn}${r}) - COUNT($${pCh}$2:${pCh}${r})))`;
 
@@ -73,7 +74,7 @@ function buildPupilSheet(ctx) {
 
     // Which pupil / submission this row shows.
     f[oPti] = `=IFERROR(MATCH(ROW() - 1, ${range(pPos)}, 0) + 1, "")`;
-    f[oCh] = `=IF(${P} <> "", INDEX($${pCh}$1:$${pCh}$${LAST}, ${P}), IFERROR(MATCH(ROW() - 1 - ${sum("Pupils (not S1/S2)")}, ${range(cPos, CLAST)}, 0) + 1, ""))`;
+    f[oCh] = `=IF(${P} <> "", INDEX($${pCh}$1:$${pCh}$${LAST}, ${P}), IFERROR(MATCH(ROW() - 1 - ${sum("Pupils (S3–S5)")}, ${range(cPos, CLAST)}, 0) + 1, ""))`;
 
     // Visible columns.
     for (const name of ["Candidate Number", "Known As", "Surname", "Year/Stage", "Reg. Class", "SIMD Band"])
@@ -107,12 +108,12 @@ function buildPupilSheet(ctx) {
   for (let r = 2; r <= LAST; r++) for (const [c, f] of Object.entries(rowFormulas(r))) grid[r - 1][colIndex(c)] = f;
 
   const summaryFormulas = {
-    "Pupils (not S1/S2)": `=COUNT(${range(pIn)})`,
+    "Pupils (S3–S5)": `=COUNT(${range(pIn)})`,
     "Submitted": `=COUNT(${range(pCh)})`,
-    "Not submitted": `=${sum("Pupils (not S1/S2)")} - ${sum("Submitted")}`,
+    "Not submitted": `=${sum("Pupils (S3–S5)")} - ${sum("Submitted")}`,
     "No match": `=COUNT(${range(cUn, CLAST)})`,
     "Flagged": `=COUNTIF(${range(col("Flag"))}, "?*")`,
-    "Rows left": `=${ROWS} - ${sum("Pupils (not S1/S2)")} - ${sum("No match")}`,
+    "Rows left": `=${ROWS} - ${sum("Pupils (S3–S5)")} - ${sum("No match")}`,
   };
   summary.forEach((label, i) => { grid[i][S0] = label; if (summaryFormulas[label]) grid[i][S0 + 1] = summaryFormulas[label]; });
 
@@ -123,4 +124,4 @@ function buildPupilSheet(ctx) {
   };
 }
 
-module.exports = { buildPupilSheet, ROWS, PTI, PTI_COLS };
+module.exports = { buildPupilSheet, ROWS, PTI, PTI_COLS, SKIP_STAGES };

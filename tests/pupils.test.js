@@ -74,12 +74,13 @@ test("LibreOffice: joins 1081 pupils to their choices, grouped and flagged", { s
   submit("p4@edubuzz.org", "HELLO");              // pupil 4 (S5): unreadable code
   submit("p1@edubuzz.org", t4);                   // S2 pupil submits
   submit("stranger@gmail.com", t5);               // not a pupil
+  submit("p11@edubuzz.org", t6);                  // S6 pupil submits
   submit("p8@edubuzz.org", t5, "second go");      // pupil 8 (S3, didn't submit before) – wrong year too
 
-  const pupils = pti.slice(1).filter(p => !["S1", "S2"].includes(p[3]));
+  const pupils = pti.slice(1).filter(p => ["S3", "S4", "S5"].includes(p[3]));
   const spec = { tabs: [{ name: "Form responses 1", rows: responses }, { name: "Pull Through Info", rows: pti },
     { name: "Choices", csv: path.join(dir, "c.csv") }, { name: "Pupil Choices", csv: path.join(dir, "p.csv") }],
-    read: { tab: "Pupil Choices", rows: pupils.length + 4, cols: 30 } };
+    read: { tab: "Pupil Choices", rows: pupils.length + 5, cols: 30 } };
   fs.writeFileSync(path.join(dir, "spec.json"), JSON.stringify(spec));
   const run = spawnSync("python3", [path.join(__dirname, "eval_book.py"), path.join(dir, "spec.json"), dir], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
@@ -91,7 +92,7 @@ test("LibreOffice: joins 1081 pupils to their choices, grouped and flagged", { s
   const submitted = new Set(responses.slice(1).map(r => r[1].toLowerCase()));
   const has = p => p[5] !== "" && submitted.has(p[5]);
   const expected = [...pupils.filter(has), ...pupils.filter(p => !has(p))];
-  assert.equal(body.length, expected.length + 2);
+  assert.equal(body.length, expected.length + 3);
   expected.forEach((p, i) => {
     const row = body[i];
     assert.equal(at(row, "Candidate Number"), String(p[0]), `row ${i + 2}`);
@@ -118,10 +119,11 @@ test("LibreOffice: joins 1081 pupils to their choices, grouped and flagged", { s
   assert.equal(at(byName.Surname10, "Status"), "Not submitted");   // S5, i % 3 = 1
   assert.equal(at(byName.Surname10, "Flag"), "");
   assert.equal(byName.Surname1, undefined);                         // S2 not listed
-  assert.equal(at(byName.Surname5, "Status"), "Not submitted");    // S6 pupils are listed
+  assert.equal(byName.Surname5, undefined);                         // S6 not listed
 
   // Submissions with no pupil come last.
-  const [s2, stranger] = body.slice(-2);
+  const [s2, stranger, s6] = body.slice(-3);
+  assert.deepEqual([at(s6, "Status"), at(s6, "Flag")], ["No match", "Email is on Pull Through Info as S6"]);
   assert.deepEqual([at(s2, "Status"), at(s2, "Email address"), at(s2, "Flag"), at(s2, "Choosing for")],
     ["No match", "p1@edubuzz.org", "Email is on Pull Through Info as S2", "S4"]);
   assert.deepEqual([at(stranger, "Status"), at(stranger, "Email address"), at(stranger, "Flag"), at(stranger, "Surname")],
@@ -131,11 +133,11 @@ test("LibreOffice: joins 1081 pupils to their choices, grouped and flagged", { s
   // Summary.
   const summary = Object.fromEntries(rows.slice(0, 7).map((r, i) => [sheet.summary[i], r[29]]));   // AD1:AD7
   const nSub = pupils.filter(has).length;
-  assert.equal(summary["Pupils (not S1/S2)"], pupils.length);
+  assert.equal(summary["Pupils (S3–S5)"], pupils.length);
   assert.equal(summary.Submitted, nSub);
   assert.equal(summary["Not submitted"], pupils.length - nSub);
-  assert.equal(summary["No match"], 2);
+  assert.equal(summary["No match"], 3);
   assert.equal(summary.Flagged, body.filter(r => at(r, "Flag") !== "").length);
-  assert.equal(summary["Rows left"], ROWS - pupils.length - 2);
+  assert.equal(summary["Rows left"], ROWS - pupils.length - 3);
   rows.slice(0, 7).forEach((r, i) => assert.equal(r[28], sheet.summary[i]));                       // AC1:AC7
 });
