@@ -136,7 +136,10 @@
     .link { border: 0; background: none; color: var(--higher); text-decoration: underline; padding: 0; }
 
     /* Course picker dialog */
-    dialog { border: 0; border-radius: 14px; padding: 0; width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 40px); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+    /* Pinned near the top rather than centred: inside a tall Google Sites embed the centre can be far down
+       the page, and a top-aligned dialog doesn't jump about as the search filters the list. */
+    dialog { border: 0; border-radius: 14px; padding: 0; width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - 28px);
+      margin: 12px auto auto; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
     dialog::backdrop { background: rgba(20, 25, 35, .45); }
     .dlg-head { padding: 16px 16px 8px; border-bottom: 1px solid var(--line); }
     .dlg-body { padding: 12px 16px; overflow-y: auto; max-height: 60vh; }
