@@ -91,10 +91,67 @@ After a change:
 - **Formula parse errors**: check **File → Settings → Locale** is *United
   Kingdom*. Some locales use `;` instead of `,` in formulas.
 
+## Pupil Choices tab
+
+`sheet/Pupil Choices.csv` adds a **Pupil Choices** tab. It lists every pupil
+on the **Pull Through Info** tab (except S1 and S2) next to their choices
+from the **Choices** tab, matched by email address. Capital letters in the
+email don't matter. Rows are grouped in this order:
+
+1. **Submitted**: pupils with choices, in Pull Through Info order.
+2. **Not submitted**: pupils with no choices yet, in Pull Through Info order.
+3. **No match**: submissions from an email that isn't a pupil here.
+
+It needs the **Choices** tab, and a **Pull Through Info** tab with these
+headers in row 1, columns A–G: Candidate Number, Known As, Surname,
+Year/Stage, Reg. Class, Pupil's email address, SIMD Band.
+
+### Add it (one-time)
+
+Import `Pupil Choices.csv` exactly as for `Choices.csv` above (**Insert new
+sheet(s)**, with **Convert text to numbers, dates, and formulas** ticked).
+
+**Optional tidying:**
+- Format column X (**Submitted**) as **Date time**.
+- Hide columns **AF to AO** (working space). Columns
+  **AC:AD** hold a summary of the counts. Keep them visible.
+- Freeze row 1, then use **Data → Create a filter view** and filter
+  **Status** (column H) to see only *Not submitted*, for example.
+
+To update Pull Through Info, paste the new export over the old one, keeping
+the same columns. The tab updates by itself. Don't insert or delete rows in
+Pupil Choices.
+
+### Columns
+
+| Column | Shows |
+|---|---|
+| A–F | From Pull Through Info: Candidate Number, Known As, Surname, Year/Stage, Reg. Class, SIMD Band. |
+| G Email address | The pupil's email. |
+| H Status | **Submitted**, **Not submitted** or **No match**. |
+| I Flag | Something to check (see below). Blank if all is well. |
+| J Choosing for | The year their choices are for. |
+| K–V | The course in each column, as on the Choices tab. |
+| W–AA | Check, Submitted, Times submitted, Other information and Code, from the Choices tab. |
+
+| Flag | Meaning |
+|---|---|
+| Code: Typing mistake / Not a valid code / … | Their code couldn't be read. Ask them to resubmit. |
+| Year: S4 pupil chose S6 | The year they chose for isn't the year after their Year/Stage. |
+| No email on Pull Through Info | This pupil can't be matched until an email is added. |
+| Email not on Pull Through Info | A **No match** row: nobody on Pull Through Info has this email. |
+| Email is on Pull Through Info as S2 | A **No match** row: the email belongs to an S1 or S2 pupil, who isn't listed. |
+
+The year check reads Year/Stage as S1, S2, S3… (or 1, 2, 3…).
+
 ## Limits
 
-- The tab reads the first **1500 form responses** and shows up to 1500
+- The Choices tab reads the first **1500 form responses** and shows up to 1500
   pupils. Repeat submissions count towards the 1500 responses. To raise
   the limit, change `ROWS` in `tools/sheet.js` and regenerate the file.
-- It uses only standard spreadsheet functions, so it also works if the
+- Pupil Choices reads the first **2000 rows** of Pull Through Info
+  and shows up to 2000 rows. **Rows left** in its summary shows the
+  space remaining. To raise it, change `ROWS` in `tools/pupils.js` and
+  regenerate the file.
+- Both tabs use only standard spreadsheet functions, so they also work if the
   spreadsheet is downloaded and opened in Excel.
